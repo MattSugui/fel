@@ -92,6 +92,10 @@ Partial Public Module Interpreter
         No = -104
         ''' <summary>Maybe</summary>
         Maybe = -105
+        ''' <summary>nothing</summary>
+        [Nothing] = -106
+        ''' <summary>void (forgiven null)</summary>
+        Void = -107
     End Enum
 
     ''' <summary>
@@ -119,7 +123,9 @@ Partial Public Module Interpreter
         {"false", KeywordTokenType.False},
         {"yes", KeywordTokenType.Yes},
         {"no", KeywordTokenType.No},
-        {"maybe", KeywordTokenType.Maybe}
+        {"maybe", KeywordTokenType.Maybe},
+        {"nothing", KeywordTokenType.Nothing},
+        {"void", KeywordTokenType.Void}
     }
 
     Partial Public Class Parser

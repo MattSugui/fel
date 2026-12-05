@@ -56,6 +56,8 @@ Partial Public Module Interpreter
                     Dim i As Integer = Leaf.Unbox.Key
                     If i < -99 Then ' literal keyword
                         Dim nl As New Token(Leaf.Type, Leaf.Unbox.Value, Leaf.Line, Leaf.Column)
+                        If i = KeywordTokenType.Nothing Then Return New NothingLeaf(nl)
+                        If i = KeywordTokenType.Void Then Return New VoidLeaf(nl)
                         pipe =
                         {
                             AddressOf BooleanLeaf.TryMake,

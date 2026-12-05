@@ -257,7 +257,9 @@ Partial Public Module Interpreter
         ''' <param name="symbol">The symbol to check <see cref="curr"/> against.</param>
         ''' <returns><see langword="True"/> if successful; otherwise, <see langword="False"/>.</returns>
         Private Function IsOperator(symbol As String) As Boolean
-            Return curr.Type = TokenType.OperatorWord AndAlso curr.Unbox.Value = symbol
+            Return curr.Type = TokenType.OperatorWord AndAlso
+                String.Equals(curr.Unbox.Value, symbol, StringComparison.OrdinalIgnoreCase) AndAlso
+                Not suppressed.Contains(symbol)
         End Function
 
         ''' <summary>
@@ -589,8 +591,8 @@ Partial Public Module Interpreter
         End Function
 
         ''' <summary>
-        ''' Whether an expression may stand alone as a statement: only invocations and assignments
-        ''' (plain and compound) have an effect worth running for its own sake.
+        ''' Whether an expression may stand alone as a statement: only invocations, constructions,
+        ''' increments, decrements and assignments (plain and compound) have an effect worth running for its own sake.
         ''' </summary>
         ''' <remarks>
         ''' A parenthesised grouping is transparent, so <c>(f(x));</c> still counts as an invocation.
@@ -601,17 +603,27 @@ Partial Public Module Interpreter
 
             Select Case branch.Type
                 Case OperatorTokenType.Invocation,
+                     OperatorTokenType.Instantiation,
+                     OperatorTokenType.PostfixIncrement,
+                     OperatorTokenType.PostfixDecrement,
+                     OperatorTokenType.PrefixIncrement,
+                     OperatorTokenType.PrefixDecrement,
                      OperatorTokenType.Assignment,
                      OperatorTokenType.AdditionAssignment,
                      OperatorTokenType.SubtractionAssignment,
                      OperatorTokenType.MultiplicationAssignment,
                      OperatorTokenType.DivisionAssignment,
+                     OperatorTokenType.RemainderAssignment,
                      OperatorTokenType.ModuloAssignment,
+                     OperatorTokenType.FormattingAssignment,
                      OperatorTokenType.LeftShiftAssignment,
                      OperatorTokenType.RightShiftAssignment,
+                     OperatorTokenType.LogicalRightShiftAssignment,
                      OperatorTokenType.ConjunctionAssignment,
                      OperatorTokenType.InclusiveDisjunctionAssignment,
-                     OperatorTokenType.ExclusiveDisjunctionAssignment
+                     OperatorTokenType.ExclusiveDisjunctionAssignment,
+                     OperatorTokenType.CoalescenceAssignment,
+                     OperatorTokenType.ThrowingCoalescenceAssignment
                     Return True
                 Case Else
                     Return False
