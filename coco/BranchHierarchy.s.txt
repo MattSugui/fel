@@ -1,45 +1,81 @@
 # ---------------------------------------------------------------- precedence levels
-# grp <level> make <group_name>        level 0 = prefix unary; higher = looser binding
+# grp <level> make <group_name>        level 0 = prefix/postfix/member; higher = looser binding
 grp 0 make unary
-grp 1 make multiplicative
-grp 2 make additive
-grp 3 make formative
-grp 4 make shift
-grp 5 make relational
-grp 6 make equality
-grp 7 make conjunction
-grp 8 make inclusive_disjunction
-grp 9 make exclusive_disjunction
-grp 10 make logical_conjunction
-grp 11 make logical_disjunction
-grp 12 make ternary
-grp 13 make assignment
- 
-# ---------------------------------------------------------------- operators
-# op <symbol> give <unary|binary|ternary> <group> <branch_name> [righty] [@a[Type,...]] [@b[...]] [@c[...]]
-# a ternary's two symbols are separated by a backtick
+grp 1 make slicing
+grp 2 make multiplicative
+grp 3 make additive
+grp 4 make formative
+grp 5 make shift
+grp 6 make pipelining
+grp 7 make relational
+grp 8 make equality
+grp 9 make conjunction
+grp 10 make inclusive_disjunction
+grp 11 make exclusive_disjunction
+grp 12 make logical_conjunction
+grp 13 make logical_disjunction
+grp 14 make null_coalescing
+grp 15 make logical_implication
+grp 16 make ternary
+grp 17 make assignment
 
+# ---------------------------------------------------------------- operators
+# op <symbol> give <unary|postfix|member|range|binary|ternary> <group> <branch_name> [righty] [@a[Type,...]] [@b[...]] [@c[...]]
+# a ternary's two symbols are separated by a backtick, as are a range's infix and open-ended symbols
+
+# postfix (level 0, binds tightest; invocation and indexer are declared with the brackets below)
+op ++ give postfix unary postfix_increment
+op -- give postfix unary postfix_decrement
+op ! give postfix unary null_forgiveness
+op . give member unary member_access
+op ?. give member unary conditional_member_access
+op 's give member unary attribute_access
+
+# prefix
 op + give unary unary identity
 op - give unary unary negation
 op ~ give unary unary complement
-op not give unary unary logical_negation
+op ! give unary unary logical_negation as IBooleanNode
+op ++ give unary unary prefix_increment
+op -- give unary unary prefix_decrement
+op sizeof give unary unary size_of
+op nameof give unary unary name_of_operator
+op some give unary unary type_of_operator
+op new give unary unary instantiation @a[InvocationBranch]
+op ^ give unary unary from_end
+op * give unary unary indirection
+op & give unary unary address_of
+op > give unary unary distinct
 
-op + give binary additive addition
-op - give binary additive subtraction
+op ..`onwards give range slicing range
 
 op * give binary multiplicative multiplication
 op / give binary multiplicative division	@b{nonzero:warn}
-op % give binary multiplicative modulo		@b{nonzero:warn}
+op % give binary multiplicative remainder	@b{nonzero:warn}
+op >< give binary multiplicative modulo		@b{nonzero:warn}
+op |n| give binary multiplicative intersection
+
+op + give binary additive addition
+op - give binary additive subtraction
+op |u| give binary additive union
+op |\| give binary additive set_difference
 
 op $ give binary formative formatting @a[IdentifierLeaf,StringLeaf]
 
 op << give binary shift left_shift
 op >> give binary shift right_shift
+op >>> give binary shift logical_right_shift
+
+op |> give binary pipelining pipe
 
 op > give binary relational exclusive_superiority as IBooleanNode
 op >= give binary relational inclusive_superiority as IBooleanNode
 op < give binary relational exclusive_inferiority as IBooleanNode
 op <= give binary relational inclusive_inferiority as IBooleanNode
+op is give binary relational type_testing as IBooleanNode @b[TypeOfOperatorBranch]
+op $$ give binary relational string_match as IBooleanNode
+op @ give binary relational membership as IBooleanNode
+op !@ give binary relational non_membership as IBooleanNode
 
 op == give binary equality equality as IBooleanNode
 op != give binary equality inequality as IBooleanNode
@@ -54,25 +90,76 @@ op && give binary logical_conjunction logical_conjunction as IBooleanNode @a[IBo
 
 op || give binary logical_disjunction logical_disjunction as IBooleanNode @a[IBooleanNode,IdentifierLeaf] @b[IBooleanNode,IdentifierLeaf]
 
+op ?? give binary null_coalescing coalescence righty
+op ?!? give binary null_coalescing throwing_coalescence righty
+
+op +> give binary logical_implication implication as IBooleanNode
+op <! give binary logical_implication abjunction as IBooleanNode
+
 op ?`: give ternary ternary conditional
+op !?`: give ternary ternary first_throwing_conditional
+op ?!`: give ternary ternary second_throwing_conditional
 
 op := give binary assignment assignment righty @a[IdentifierLeaf]
 op += give binary assignment addition_assignment righty @a[IdentifierLeaf]
 op -= give binary assignment subtraction_assignment righty @a[IdentifierLeaf]
 op *= give binary assignment multiplication_assignment righty @a[IdentifierLeaf]
 op /= give binary assignment division_assignment righty @a[IdentifierLeaf] @b{nonzero:warn}
-op %= give binary assignment modulo_assignment righty @a[IdentifierLeaf] @b{nonzero:warn}
+op %= give binary assignment remainder_assignment righty @a[IdentifierLeaf] @b{nonzero:warn}
+op ><= give binary assignment modulo_assignment righty @a[IdentifierLeaf] @b{nonzero:warn}
+op $= give binary assignment formatting_assignment righty @a[IdentifierLeaf]
 op <<= give binary assignment left_shift_assignment righty @a[IdentifierLeaf]
 op >>= give binary assignment right_shift_assignment righty @a[IdentifierLeaf]
+op >>>= give binary assignment logical_right_shift_assignment righty @a[IdentifierLeaf]
 op &= give binary assignment conjunction_assignment righty @a[IdentifierLeaf]
 op |= give binary assignment inclusive_disjunction_assignment righty @a[IdentifierLeaf]
 op ^= give binary assignment exclusive_disjunction_assignment righty @a[IdentifierLeaf]
+op ??= give binary assignment coalescence_assignment righty @a[IdentifierLeaf]
+op ?!= give binary assignment throwing_coalescence_assignment righty @a[IdentifierLeaf]
 
 # ---------------------------------------------------------------- aliases/alt syntax
+# An alias of a prefix operator (and 'elsethrow') is matched only where that operator can appear;
+# every other alias is replaced by the symbol in the lexer.
+# 'some' needs no alias: it is the type-of operator itself.
 
+alias not for logical_negation
+alias more for prefix_increment
+alias less for prefix_decrement
+alias at for indirection
+alias whence for address_of
+alias distinct for distinct
+alias to for range
+alias rem for remainder
 alias mod for modulo
+alias intersect for intersection
+alias union for union
+alias except for set_difference
 alias madlib for formatting
+alias into for pipe
+alias above for exclusive_superiority
+alias atleast for inclusive_superiority
+alias below for exclusive_inferiority
+alias atmost for inclusive_inferiority
+alias matches for string_match
+alias includes for membership
+alias excludes for non_membership
+alias equals for equality
 alias <> for inequality
+alias differs for inequality
+alias and for conjunction
+alias or for inclusive_disjunction
+alias xor for exclusive_disjunction
+alias andalso for logical_conjunction
+alias orelse for logical_disjunction
+alias ormaybe for coalescence
+alias elsethrow for throwing_coalescence
+alias implies for implication
+alias outside for abjunction
+
+# word forms of the ternaries:  word <open>`<close> for <branch_name>
+word gives`else for conditional
+word throws`else for first_throwing_conditional
+word gives`elsethrow for second_throwing_conditional
 
 # ---------------------------------------------------------------- brackets
 # brk <name> make <open>`<close> [try] [at:<group>]
@@ -83,9 +170,9 @@ brk square make [`]
 brk brace make {`}
 brk hash_square make #[`]#
  
-# use <bracket> give <postfix|primary> <branch_name> <shape> [lvalue] [transparent] [@a[Type,...]]
+# use <bracket> give <postfix|primary> <branch_name> <shape> [value] [transparent] [@a[Type,...]]
 #   postfix = follows an operand (invocation, indexer);  primary = where an operand is expected
-#   shape   = none (0) | one (1) | list (0+) | list1 (1+) | list2 (2+)
+#   shape   = none (0) | one (1) | two (2) | list (0+) | list1 (1+) | list2 (2+)
 #   value = branch is value leaf;  transparent = return the inner node, no branch class
 use paren give postfix invocation list
 use paren give primary unit none
@@ -98,3 +185,5 @@ use square give primary collection list
 use brace give primary array list1
  
 use hash_square give postfix tagged_index one value
+
+use hash_square give primary mapping two

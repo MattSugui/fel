@@ -81,6 +81,19 @@ Partial Public Module Interpreter
                 Return New Token(TokenType.StringLiteral, sb.ToString(), sln, scl)
             End If
 
+            REM attribute access: a's length  ('s' with a closing quote is still a character)
+            If c = "'"c AndAlso idx + 1 < src.Length AndAlso src(idx + 1) = "s"c AndAlso
+                (idx + 2 >= src.Length OrElse src(idx + 2) <> "'"c) Then
+                _adv() : _adv()
+                Return New Token(TokenType.OperatorWord, $"{CInt(OperatorTokenType.AttributeAccess)}`'s", sln, scl)
+            End If
+
+            REM lambda arrow (not an operator, so not in the table)
+            If c = "="c AndAlso idx + 1 < src.Length AndAlso src(idx + 1) = ">"c Then
+                _adv() : _adv()
+                Return New Token(TokenType.OperatorWord, "0`=>", sln, scl)
+            End If
+
             REM characters
             If c = "'"c Then
                 _adv()   ' skip opening quote
@@ -133,8 +146,10 @@ Partial Public Module Interpreter
                     _adv()
                     Return New Token(TokenType.LeftBracket, "[", sln, scl)
                 Case "]"c
-                    _adv()
-                    Return New Token(TokenType.RightBracket, "]", sln, scl)
+                    If idx + 1 >= src.Length OrElse src(idx + 1) <> "#"c Then ' ']#' is matched below
+                        _adv()
+                        Return New Token(TokenType.RightBracket, "]", sln, scl)
+                    End If
                 Case "{"c
                     _adv()
                     Return New Token(TokenType.LeftBrace, "{", sln, scl)
@@ -180,7 +195,8 @@ Partial Public Module Interpreter
                             Case Else
                                 Throw New HexadecimalSyntaxError(sln, scl, src.Substring(x, idx - x))
                         End Select
-                    ElseIf ic = "."c AndAlso Not d Then
+                    ElseIf ic = "."c AndAlso Not d AndAlso
+                        Not (idx + 1 < src.Length AndAlso src(idx + 1) = "."c) Then ' '1..5' is a range
                         If t <> 0 Then Throw New WackyPrecisionSyntaxError(sln, scl, src.Substring(x, idx - x))
                         d = True : _adv()
                     ElseIf (ic = "#"c OrElse ic = "_"c) AndAlso s = 0 Then
@@ -197,9 +213,9 @@ Partial Public Module Interpreter
             End If
 
             REM identifiers and keywords
-            If Char.IsLetter(c) Then
+            If Char.IsLetter(c) OrElse c = "_"c Then
                 Dim x As Integer = idx
-                While idx < src.Length AndAlso Char.IsLetterOrDigit(src(idx)) : _adv() : End While
+                While idx < src.Length AndAlso (Char.IsLetterOrDigit(src(idx)) OrElse src(idx) = "_"c) : _adv() : End While
                 Dim lex As String = src.Substring(x, idx - x), out As Integer
                 Select Case IsImportant(lex, out)
                     Case 1 : Return New Token(TokenType.Keyword, $"{out}`" & lex, sln, scl)

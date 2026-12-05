@@ -390,6 +390,32 @@ Partial Public Module Interpreter
         End Function
     End Class
 
+    ''' <summary>
+    ''' The null literal. (nothing)
+    ''' </summary>
+    Public NotInheritable Class NothingLeaf : Inherits Leaf : Implements IValueLeaf
+        Public Sub New(old As Token)
+            MyBase.New(old)
+        End Sub
+
+        Public Overrides Function ToString() As String
+            Return $"[Nothing @ ({Position})]"
+        End Function
+    End Class
+
+    ''' <summary>
+    ''' The forgiven null literal. (void; <c>null!</c> in C#)
+    ''' </summary>
+    Public NotInheritable Class VoidLeaf : Inherits Leaf : Implements IValueLeaf
+        Public Sub New(old As Token)
+            MyBase.New(old)
+        End Sub
+
+        Public Overrides Function ToString() As String
+            Return $"[Void @ ({Position})]"
+        End Function
+    End Class
+
 #Region "Numeral Leaves"
     ''' <summary>
     ''' The generic TryParse delegation for <see cref="NumeralLeaf(Of T)"/>.

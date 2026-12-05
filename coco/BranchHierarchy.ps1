@@ -6,12 +6,20 @@
     One declaration per line; '#' at the start of a line is a comment.
 
       grp <level> make <group_name>
-      op  <symbol> give <unary|binary|ternary> <group> <branch_name> [righty] [@a[Type,...]] [@b[...]] [@c[...]]
+      op  <symbol> give <unary|postfix|member|range|binary|ternary> <group> <branch_name> [righty] [@a[Type,...]] [@b[...]] [@c[...]]
+      alias <symbol> for <branch_name>
+      word <open>`<close> for <ternary_branch_name>
       brk <name> make <open>`<close> [try] [at:<group>]
       use <bracket> give <postfix|primary> <branch_name> <shape> [value] [transparent] [@a[Type,...]]
 
     Operators
-    - Level 0 holds the prefix unary operators; every other level 1..N needs a group and operators.
+    - Level 0 holds the prefix (unary), postfix and member operators; every other level 1..N needs a group
+      and operators.
+    - 'member' is a postfix operator followed by a name (a.b).
+    - 'range' takes two symbols (infix and open-ended):  op ..`onwards give range slicing range
+      It parses  a..b, a.., ..b  and  a onwards.  A range must be alone on its level.
+    - An alias is normally replaced by the operator's symbol in the lexer. An alias of a prefix operator,
+      or one that is also a ternary word, is instead matched only where that operator can appear.
     - A ternary's two symbols are separated by a backtick:  op ?`: give ternary ternary conditional
     - Operands are named in source order: a, b, c. For a ternary, a is the condition.
     - 'righty' makes the level right-associative (all operators in a level must agree).
@@ -21,7 +29,7 @@
       - 'brk' declares a bracket pair once; 'use' adds the forms it can take.
       - postfix = follows an operand (invocation, indexer).  primary = where an operand is expected
         (grouping, tuple, collection). Within one position the item count picks the form.
-      - shapes: none (0 items), one (1), list (0+), list1 (1+), list2 (2+). Forms of one bracket and
+      - shapes: none (0 items), one (1), two (2), list (0+), list1 (1+), list2 (2+). Forms of one bracket and
         position may not accept the same count.
       - 'transparent' (primary + one) returns the inner node and generates no class.
       - 'try' backtracks when the closer is missing; 'at:<group>' parses items at that group's level.
@@ -78,6 +86,7 @@ $coreTok = @{ '(' = 'LeftParen'; ')' = 'RightParen'; '[' = 'LeftBracket'; ']' = 
 $range = @{
     none  = @(0, 0)
     one   = @(1, 1)
+    two   = @(2, 2)
     list  = @(0, [int]::MaxValue)
     list1 = @(1, [int]::MaxValue)
     list2 = @(2, [int]::MaxValue)
@@ -98,7 +107,8 @@ $ops        = New-Object System.Collections.Generic.List[object]
 $aliases    = New-Object System.Collections.Generic.List[object]
 $brackets   = [ordered]@{}                                    # bracket name -> declaration
 $uses       = New-Object System.Collections.Generic.List[object]
-$arityOf    = @{ unary = 1; binary = 2; ternary = 3 }
+$words      = New-Object System.Collections.Generic.List[object]
+$arityOf    = @{ unary = 1; postfix = 1; member = 2; range = 2; binary = 2; ternary = 3 }
 $sidesOf    = @{ 1 = @('a'); 2 = @('a', 'b'); 3 = @('a', 'b', 'c') }
 
 $n = 0
@@ -165,7 +175,7 @@ foreach ($raw in [System.IO.File]::ReadAllLines($InputFile)) {
         if (-not $arity) { Fail "Unknown operator kind '$($t[3])'." $n }
 
         $syms = @($t[1].Split([char]96))      # backtick separates a ternary's two symbols
-        $want = if ($arity -eq 3) { 2 } else { 1 }
+        $want = if ($arity -eq 3 -or $t[3] -eq 'range') { 2 } else { 1 }
         if ($syms.Count -ne $want -or ($syms | Where-Object { $_ -eq '' })) {
             Fail "A $($t[3]) operator needs $want symbol(s); got '$($t[1])'." $n
         }
@@ -210,6 +220,9 @@ foreach ($raw in [System.IO.File]::ReadAllLines($InputFile)) {
             Name    = ConvertTo-Pascal $t[5]
             Symbols = $syms
             Arity   = $arity
+            Kind    = $t[3]
+            Also    = @()
+            Words   = @()
             Group   = $t[4]
             Level   = -1
             Righty  = $righty
@@ -223,6 +236,12 @@ foreach ($raw in [System.IO.File]::ReadAllLines($InputFile)) {
         if ($t.Count -ne 4 -or $t[2] -ne 'for') { Fail 'Expected: alias <symbol> for <branch_name>' $n }
         $aliases.Add([pscustomobject]@{ Sym = $t[1]; Target = ConvertTo-Pascal $t[3]; Canon = $null; Line = $n })
     }
+    elseif ($t[0] -eq 'word') {
+        if ($t.Count -ne 4 -or $t[2] -ne 'for') { Fail 'Expected: word <open>`<close> for <branch_name>' $n }
+        $syms = @($t[1].Split([char]96))
+        if ($syms.Count -ne 2 -or ($syms | Where-Object { $_ -eq '' })) { Fail 'A word form needs two words separated by a backtick.' $n }
+        $words.Add([pscustomobject]@{ Open = $syms[0]; Close = $syms[1]; Target = ConvertTo-Pascal $t[3]; Line = $n })
+    }
     else { Fail "Unknown directive '$($t[0])'." $n }
 }
 
@@ -234,8 +253,9 @@ foreach ($o in $ops) {
     $o.Level = $groupLevel[$o.Group]
     if ($seen.ContainsKey($o.Name)) { Fail "Branch name '$($o.Name)' is used twice." $o.Line }
     $seen[$o.Name] = $true
-    if ($o.Arity -eq 1 -and $o.Level -ne 0) { Fail "Unary operator '$($o.Name)' must be in the level-0 group." $o.Line }
-    if ($o.Arity -ne 1 -and $o.Level -eq 0) { Fail "Level 0 is for prefix unary operators only ('$($o.Name)')." $o.Line }
+    $tight = $o.Kind -in 'unary', 'postfix', 'member'
+    if ($tight -and $o.Level -ne 0)      { Fail "Operator '$($o.Name)' must be in the level-0 group." $o.Line }
+    if (-not $tight -and $o.Level -eq 0) { Fail "Level 0 is for prefix, postfix and member operators only ('$($o.Name)')." $o.Line }
 }
 if ($ops.Count -eq 0) { Fail 'No operators declared.' }
 
@@ -251,6 +271,9 @@ foreach ($k in 1..$highest) {
     }
     if (@($atLevel | Where-Object { $_.Arity -eq 3 }).Count -notin 0, $atLevel.Count) {
         Fail "Level $k mixes ternary and binary operators."
+    }
+    if (@($atLevel | Where-Object { $_.Kind -eq 'range' }).Count -gt 0 -and $atLevel.Count -ne 1) {
+        Fail "Level $k: a range operator must be alone on its level."
     }
 }
 
@@ -268,8 +291,19 @@ foreach ($a in $aliases) {
     }
     $aliasSeen[$a.Sym] = $true
     $a.Canon = $target.Symbols[0]
+    $isWord = @($words.ToArray() | Where-Object { $_.Open -eq $a.Sym -or $_.Close -eq $a.Sym }).Count -gt 0
+    if ($target.Kind -eq 'unary' -or $isWord) {
+        $target.Also = @($target.Also) + $a.Sym
+        $a.Canon = $null          # not rewritten by the lexer
+    }
 }
 foreach ($a in $aliases) { $opSyms[$a.Sym] = $true }
+
+foreach ($w in $words) {
+    $target = $ops | Where-Object { $_.Name -eq $w.Target } | Select-Object -First 1
+    if (-not $target -or $target.Arity -ne 3) { Fail "Word form targets '$($w.Target)', which is not a ternary operator." $w.Line }
+    $target.Words = @($target.Words) + $w
+}
 
 function Get-Uses($bk, [string]$pos) { @($uses | Where-Object { $_.Bracket -eq $bk.Key -and $_.Position -eq $pos }) }
 
@@ -308,6 +342,14 @@ for ($x = 0; $x -lt $all.Count; $x++) {
 $extra = New-Object System.Collections.Generic.List[object]
 $known = @{}
 foreach ($k in $opSyms.Keys) { $known[$k] = $true }
+# words of the ternary forms; 'else' is already a keyword
+foreach ($w in $words) {
+    foreach ($sym in $w.Open, $w.Close) {
+        if ($sym -eq 'else' -or $known.ContainsKey($sym)) { continue }
+        $known[$sym] = $true
+        $extra.Add([pscustomobject]@{ Sym = $sym; Name = (ConvertTo-Pascal $sym) + 'Word' })
+    }
+}
 foreach ($bk in $brackets.Values) {
     foreach ($x in 0, 1) {
         $sym = $bk.Symbols[$x]
@@ -339,7 +381,10 @@ function Get-Check($o, [string]$side, [string]$var, [string]$tok) {
     $out
 }
 
-function Get-Chain($s) { (@($s) | ForEach-Object { "IsOperator(""$($_.Symbols[0])"")" }) -join ' OrElse ' }
+# VB condition: is the current token this operator, in any spelling the lexer does not rewrite?
+function Test-Op($o) { (@($o.Symbols[0]) + @($o.Also) | ForEach-Object { "IsOperator(""$_"")" }) -join ' OrElse ' }
+function Get-Chain($s) { (@($s) | ForEach-Object { Test-Op $_ }) -join ' OrElse ' }
+function Test-Word([string]$w) { if ($w -eq 'else') { 'IsKeyword(KeywordTokenType.C4)' } else { "IsOperator(""$w"")" } }
 function Get-Desc($s)  { Esc ((@($s) | ForEach-Object { "'$($_.Symbols[0])'" }) -join ' | ') }
 
 # If/ElseIf/Else ladder over the matched operator symbol (binary levels)
@@ -348,10 +393,11 @@ function Emit-Dispatch($s, [string]$assign, [int]$indent) {
     $s = @($s); $count = $s.Count; $i = 0
     foreach ($o in $s) {
         $i++
-        $sym = $o.Symbols[0]
-        if     ($i -eq 1)      { W "${pad}If op = ""$sym"" Then" }
+        $test = (@($o.Symbols[0]) + @($o.Also) | ForEach-Object { "String.Equals(op, ""$_"", StringComparison.OrdinalIgnoreCase)" }) -join ' OrElse '
+        if     ($count -eq 1)  { W "${pad}If True Then" }
+        elseif ($i -eq 1)      { W "${pad}If $test Then" }
         elseif ($i -eq $count) { W "${pad}Else" }
-        else                   { W "${pad}ElseIf op = ""$sym"" Then" }
+        else                   { W "${pad}ElseIf $test Then" }
         foreach ($pair in @(@('a', 'left'), @('b', 'right'))) {
             $c = Get-Check $o $pair[0] $pair[1] 'tc'
             if ($c) { W "$pad    $c" }
@@ -372,6 +418,7 @@ function Emit-BracketHelper($bk) {
     W "        Private Function Parse$($bk.Fn)Items(ByRef tc As Token) As List(Of INode)"
     if ($bk.Speculative) { W '            Dim mark = Mark()' }
     W '            tc = curr : _adv()'
+    W '            Dim saved = LiftSuppression()'
     W '            Dim items As New List(Of INode)'
     W "            If Not ($close) Then"
     W '                Do'
@@ -390,11 +437,13 @@ function Emit-BracketHelper($bk) {
     W "            If Not ($close) Then"
     if ($bk.Speculative) {
         W '                Reset(mark)'
+        W '                RestoreSuppression(saved)'
         W '                Return Nothing'
     } else {
         W "                Throw New IncompleteBracketSyntaxError(curr.Line, curr.Column, New String() {""$($bk.Symbols[1])""})"
     }
     W '            End If'
+    W '            RestoreSuppression(saved)'
     W '            _adv()'
     W '            Return items'
     W '        End Function'
@@ -484,7 +533,7 @@ W '    Friend ReadOnly OperatorTable As OperatorInfo() ='
 W '    {'
 $rows = foreach ($o in $ops) {
     '        New OperatorInfo(OperatorTokenType.{0}, "{1}", "{2}", {3})' -f `
-        $o.Name, ($o.Symbols -join ' '), (Get-Formal $o.Name), $(if ($o.Arity -eq 1) { 'True' } else { 'False' })
+        $o.Name, ($o.Symbols -join ' '), (Get-Formal $o.Name), $($o.Arity)
 }
 W (@($rows) -join ",`r`n")
 W '    }'
@@ -516,9 +565,12 @@ W '    {'
 # higher-arity / higher-level meaning (so '+' and '-' resolve to Addition/Subtraction)
 $flat = foreach ($o in $ops) { foreach ($sym in $o.Symbols) { [pscustomobject]@{ Sym = $sym; Name = $o.Name; Arity = $o.Arity; Level = $o.Level } } }
 $flat = @($flat)
-$entries = @(foreach ($y in $flat) {
-    $ys = $y.Sym; $ya = $y.Arity; $yl = $y.Level
-    if ($flat | Where-Object { $_.Sym -eq $ys -and ($_.Arity -gt $ya -or $_.Level -gt $yl) }) { continue }
+$taken = @{}          # one entry per symbol, or the dictionary initialiser throws at run time
+$aliasSyms = @{}
+foreach ($a in $aliases) { $aliasSyms[$a.Sym] = $true }
+$entries = @(foreach ($y in ($flat | Sort-Object -Property @{ Expression = 'Level'; Descending = $true }, @{ Expression = 'Arity'; Descending = $true })) {
+    if ($taken.ContainsKey($y.Sym) -or $aliasSyms.ContainsKey($y.Sym)) { continue }
+    $taken[$y.Sym] = $true
     '        {{"{0}", OperatorTokenType.{1}}}' -f $y.Sym, $y.Name
 })
 $entries += @($extra | ForEach-Object { '        {{"{0}", OperatorTokenType.{1}}}' -f $_.Sym, $_.Name })
@@ -529,10 +581,11 @@ W
 W "    ''' <summary>"
 W "    ''' Alternate spellings of operators, mapped to the canonical symbol the parser looks for."
 W "    ''' </summary>"
-if ($aliases.Count -gt 0) {
+$rewritten = @($aliases.ToArray() | Where-Object { $_.Canon })
+if ($rewritten.Count -gt 0) {
 W '    Friend ReadOnly Aliases As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From'
 W '    {'
-W (@($aliases | ForEach-Object { '        {{"{0}", "{1}"}}' -f $_.Sym, $_.Canon }) -join ",`r`n")
+W (@($rewritten | ForEach-Object { '        {{"{0}", "{1}"}}' -f $_.Sym, $_.Canon }) -join ",`r`n")
 W '    }'
 } else {
 W '    Friend ReadOnly Aliases As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)'
@@ -548,10 +601,11 @@ foreach ($o in $ops) {
     $name   = $o.Name
     $formal = Get-Formal $name
     $s0     = Esc $o.Symbols[0]
-    $sig    = switch ($o.Arity) {
-        1 { "${s0}a" }
-        2 { "a $s0 b" }
-        3 { 'a {0} b {1} c' -f $s0, (Esc $o.Symbols[1]) }
+    $sig    = switch ($o.Kind) {
+        'unary'   { "${s0}a" }
+        'postfix' { "a${s0}" }
+        'ternary' { 'a {0} b {1} c' -f $s0, (Esc $o.Symbols[1]) }
+        default   { "a $s0 b" }
     }
     $pn     = @('left', 'right', 'middle')[0..($o.Arity - 1)]
     $base   = @('UnaryBranch', 'BinaryBranch', 'TernaryBranch')[$o.Arity - 1]
@@ -660,7 +714,39 @@ for ($k = $highest; $k -ge 1; $k--) {
     $gn   = Gn $k
     $pgn  = Gn ($k - 1)
 
-    if ($s[0].Arity -eq 3) {
+    if ($s[0].Kind -eq 'range') {
+        # ---- range level: either operand may be missing
+        $o = $s[0]; $infix = $o.Symbols[0]; $open = $o.Symbols[1]
+        W @"
+
+        ''' <summary>
+        ''' $gn = '$infix' $pgn | $pgn [ '$infix' [ $pgn ] | '$open' ]
+        ''' </summary>
+        ''' <remarks>A missing operand is <see langword="Nothing"/>.</remarks>
+        Private Function $fn() As INode
+            _chkstk()
+            If $(Test-Op $o) Then
+                _adv()
+                Return New $($o.Name)Branch(Nothing, $prev())
+            End If
+
+            Dim left As INode = $prev()
+
+            If $(Test-Op $o) Then
+                _adv()
+                Dim right As INode = Nothing
+                If StartsOperand() Then right = $prev()
+                Return New $($o.Name)Branch(left, right)
+            ElseIf IsOperator("$open") Then
+                _adv()
+                Return New $($o.Name)Branch(left, Nothing)
+            End If
+
+            Return left
+        End Function
+"@
+    }
+    elseif ($s[0].Arity -eq 3) {
         # ---- ternary level: a OPEN b CLOSE c, right-associative
         $desc = Esc ((@($s) | ForEach-Object { "'$($_.Symbols[0])' $gn '$($_.Symbols[1])' $gn" }) -join ' | ')
         W @"
@@ -672,29 +758,38 @@ for ($k = $highest; $k -ge 1; $k--) {
             _chkstk() : Dim first As INode = $prev()
 
 "@
+        # every spelling of every ternary; forms sharing an opener are told apart by the closer
+        $forms = @(foreach ($o in $s) {
+            [pscustomobject]@{ Open = $o.Symbols[0]; Close = $o.Symbols[1]; Op = $o }
+            foreach ($w in $o.Words) { [pscustomobject]@{ Open = $w.Open; Close = $w.Close; Op = $o } }
+        })
+        $openers = @($forms | ForEach-Object { $_.Open } | Select-Object -Unique)
         $i = 0
-        foreach ($o in $s) {
+        foreach ($open in $openers) {
             $i++
-            $open  = $o.Symbols[0]
-            $close = $o.Symbols[1]
             $kw    = if ($i -eq 1) { 'If' } else { 'ElseIf' }
-            W @"
-            $kw IsOperator("$open") Then
-                Dim tc As Token = curr : _adv()
-                Dim second As INode = $fn()
-
-                If Not IsOperator("$close") Then
-                    Throw New IncompleteTernarySyntaxError(curr.Line, curr.Column, "$close")
-                End If
-                _adv()
-
-                REM recursing instead of looping makes this right-associative
-                Dim third As INode = $fn()
-"@
-            foreach ($pair in @(@('a', 'first'), @('b', 'second'), @('c', 'third'))) {
-            foreach ($c in Get-Check $o $pair[0] $pair[1] 'tc') { W "$pad    $c" }
+            $same  = @($forms | Where-Object { $_.Open -eq $open })
+            # closers that are also binary operators must not be eaten while parsing the second operand
+            $hide  = @($same | ForEach-Object { $_.Close } | Where-Object { $c = $_; @($aliases.ToArray() | Where-Object { $_.Sym -eq $c }).Count -gt 0 })
+            $inner = if ($hide.Count -gt 0) { "Without(AddressOf $fn, " + (($hide | ForEach-Object { '"' + $_ + '"' }) -join ', ') + ")" } else { "$fn()" }
+            W "            $kw IsOperator(""$open"") Then"
+            W '                Dim tc As Token = curr : _adv()'
+            W "                Dim second As INode = $inner"
+            W
+            $j = 0
+            foreach ($f in $same) {
+                $j++
+                W "                $(if ($j -eq 1) { 'If' } else { 'ElseIf' }) $(Test-Word $f.Close) Then"
+                W '                    _adv()'
+                W '                    REM recursing instead of looping makes this right-associative'
+                W "                    Dim third As INode = $fn()"
+                foreach ($pair in @(@('a', 'first'), @('b', 'second'), @('c', 'third'))) {
+                    foreach ($c in Get-Check $f.Op $pair[0] $pair[1] 'tc') { W "                    $c" }
+                }
+                W "                    Return New $($f.Op.Name)Branch(second, third, first)"
             }
-            W "                Return New $($o.Name)Branch(second, third, first)"
+            W '                End If'
+            W "                Throw New IncompleteTernarySyntaxError(curr.Line, curr.Column, ""$($same[0].Close)"")"
         }
         W '            End If'
         W
@@ -754,13 +849,15 @@ for ($k = $highest; $k -ge 1; $k--) {
 }
 
 # ---- level 0: prefix unary operators, which then hand over to postfix / primary
-$u          = @($ops | Where-Object { $_.Level -eq 0 })
+$u          = @($ops | Where-Object { $_.Kind -eq 'unary' })
+$post       = @($ops | Where-Object { $_.Kind -in 'postfix', 'member' })
 $fn0        = Fn 0
 $g0         = Gn 0
 $postBks    = @($brackets.Values | Where-Object { @(Get-Uses $_ 'postfix').Count -gt 0 })
 $primBks    = @($brackets.Values | Where-Object { @(Get-Uses $_ 'primary').Count -gt 0 })
-$next       = if ($postBks.Count -gt 0) { 'ParsePostfix' } else { 'ParsePrimary' }
-$nextDoc    = if ($postBks.Count -gt 0) { 'Postfix' } else { 'Primary' }
+$hasPostfix = $postBks.Count -gt 0 -or $post.Count -gt 0
+$next       = if ($hasPostfix) { 'ParsePostfix' } else { 'ParsePrimary' }
+$nextDoc    = if ($hasPostfix) { 'Postfix' } else { 'Primary' }
 $desc       = Get-Desc $u
 W @"
 
@@ -776,7 +873,7 @@ $i = 0
 foreach ($o in $u) {
     $i++
     $kw = if ($i -eq 1) { 'If' } else { 'ElseIf' }
-    W "            $kw IsOperator(""$($o.Symbols[0])"") Then"
+    W "            $kw $(Test-Op $o) Then"
     W "                Dim tc As Token = curr : _adv() : Dim opd = $fn0()"
     $c = Get-Check $o 'a' 'opd' 'tc'
     if ($c) { W "                $c" }
@@ -787,11 +884,22 @@ W
 W "            Return $next()"
 W '        End Function'
 
+# used by the range level to tell 'a..' from 'a..b'
+$prefixTest = (@($u) | ForEach-Object { Test-Op $_ }) -join ' OrElse '
+W
+W "        ''' <summary>"
+W "        ''' Whether the current token can begin an operand."
+W "        ''' </summary>"
+W '        Private Function StartsOperand() As Boolean'
+$openTests = (@($primBks) | ForEach-Object { Test-Sym $_.Symbols[0] }) -join ' OrElse '
+W "            Return IsLeafToken() OrElse $openTests OrElse $prefixTest"
+W '        End Function'
+
 foreach ($bk in $brackets.Values) { Emit-BracketHelper $bk }
 
 # ---- postfix: Primary { bracketed items }
-if ($postBks.Count -gt 0) {
-    $pdesc = Esc ((@($postBks) | ForEach-Object { "'$($_.Symbols[0])' Items '$($_.Symbols[1])'" }) -join ' | ')
+if ($hasPostfix) {
+    $pdesc = Esc ((@(@($postBks) | ForEach-Object { "'$($_.Symbols[0])' Items '$($_.Symbols[1])'" }) + @($post | ForEach-Object { "'$($_.Symbols[0])'$(if ($_.Kind -eq 'member') { ' Name' })" })) -join ' | ')
     W
     W "        ''' <summary>"
     W "        ''' Postfix = Primary { $pdesc }"
@@ -809,6 +917,15 @@ if ($postBks.Count -gt 0) {
         if ($bk.Speculative) { W '                    If items Is Nothing Then Exit Do' }
         Emit-ByCount $bk (Get-Uses $bk 'postfix') 'postfix' 20
     }
+    foreach ($o in $post) {
+        $i++
+        W "                $(if ($i -eq 1) { 'If' } else { 'ElseIf' }) $(Test-Op $o) Then"
+        W '                    Dim tc As Token = curr : _adv()'
+        $c = Get-Check $o 'a' 'node' 'tc'
+        if ($c) { W "                    $c" }
+        if ($o.Kind -eq 'member') { W "                    node = New $($o.Name)Branch(node, ParseMemberName())" }
+        else                      { W "                    node = New $($o.Name)Branch(node)" }
+    }
     W '                Else'
     W '                    Exit Do'
     W '                End If'
@@ -825,6 +942,10 @@ W "        ''' <summary>"
 W "        ''' Primary = ${mdesc}Leaf"
 W "        ''' </summary>"
 W '        Private Function ParsePrimary() As INode'
+W '            REM hand-written forms: query, switch expression, anonymous function (Expressions.vb)'
+W '            Dim special As INode = TryParseSpecialPrimary()'
+W '            If special IsNot Nothing Then Return special'
+W
 foreach ($bk in $primBks) {
     W "            If $(Test-Sym $bk.Symbols[0]) Then"
     W '                Dim tc As Token'
@@ -837,12 +958,7 @@ foreach ($bk in $primBks) {
 }
 W @'
             REM literals and identifiers
-            If curr.Type = TokenType.NumeralLiteral _
-                OrElse curr.Type = TokenType.FloatLiteral _
-                OrElse curr.Type = TokenType.StringLiteral _
-                OrElse curr.Type = TokenType.CharacterLiteral _
-                OrElse curr.Type = TokenType.Identifier _
-                OrElse curr.Type = TokenType.Keyword AndAlso curr.Unbox.Key < -99 Then
+            If IsLeafToken() Then
                 Dim leaf As Leaf = curr
                 _adv()
                 Return leaf
