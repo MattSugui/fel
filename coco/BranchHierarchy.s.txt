@@ -44,7 +44,7 @@ op some give unary unary type_of_operator
 op new give unary unary instantiation @a[InvocationBranch]
 op ^ give unary unary from_end
 op * give unary unary indirection
-op & give unary unary address_of
+op & give unary unary address_of_operator
 op > give unary unary distinct
 
 op ..`onwards give range slicing range
@@ -126,7 +126,7 @@ alias not for logical_negation
 alias more for prefix_increment
 alias less for prefix_decrement
 alias at for indirection
-alias whence for address_of
+alias whence for address_of_operator
 alias distinct for distinct
 alias to for range
 alias rem for remainder

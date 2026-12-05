@@ -10,181 +10,345 @@ Partial Public Module Interpreter
     ''' </summary>
     Public Enum OperatorTokenType
         ''' <summary>
+        ''' ++
+        ''' </summary>
+        PostfixIncrement = 1
+        ''' <summary>
+        ''' --
+        ''' </summary>
+        PostfixDecrement = 2
+        ''' <summary>
+        ''' !
+        ''' </summary>
+        NullForgiveness = 3
+        ''' <summary>
+        ''' .
+        ''' </summary>
+        MemberAccess = 4
+        ''' <summary>
+        ''' ?.
+        ''' </summary>
+        ConditionalMemberAccess = 5
+        ''' <summary>
+        ''' 's
+        ''' </summary>
+        AttributeAccess = 6
+        ''' <summary>
         ''' +
         ''' </summary>
-        Identity = 1
+        Identity = 7
         ''' <summary>
         ''' -
         ''' </summary>
-        Negation = 2
+        Negation = 8
         ''' <summary>
         ''' ~
         ''' </summary>
-        Complement = 3
+        Complement = 9
         ''' <summary>
-        ''' not
+        ''' !
         ''' </summary>
-        LogicalNegation = 4
+        LogicalNegation = 10
         ''' <summary>
-        ''' +
+        ''' ++
         ''' </summary>
-        Addition = 5
+        PrefixIncrement = 11
         ''' <summary>
-        ''' -
+        ''' --
         ''' </summary>
-        Subtraction = 6
+        PrefixDecrement = 12
         ''' <summary>
-        ''' *
+        ''' sizeof
         ''' </summary>
-        Multiplication = 7
+        SizeOf = 13
         ''' <summary>
-        ''' /
+        ''' nameof
         ''' </summary>
-        Division = 8
+        NameOfOperator = 14
         ''' <summary>
-        ''' %
+        ''' some
         ''' </summary>
-        Modulo = 9
+        TypeOfOperator = 15
         ''' <summary>
-        ''' $
+        ''' new
         ''' </summary>
-        Formatting = 10
-        ''' <summary>
-        ''' &lt;&lt;
-        ''' </summary>
-        LeftShift = 11
-        ''' <summary>
-        ''' &gt;&gt;
-        ''' </summary>
-        RightShift = 12
-        ''' <summary>
-        ''' &gt;
-        ''' </summary>
-        ExclusiveSuperiority = 13
-        ''' <summary>
-        ''' &gt;=
-        ''' </summary>
-        InclusiveSuperiority = 14
-        ''' <summary>
-        ''' &lt;
-        ''' </summary>
-        ExclusiveInferiority = 15
-        ''' <summary>
-        ''' &lt;=
-        ''' </summary>
-        InclusiveInferiority = 16
-        ''' <summary>
-        ''' ==
-        ''' </summary>
-        Equality = 17
-        ''' <summary>
-        ''' !=
-        ''' </summary>
-        Inequality = 18
-        ''' <summary>
-        ''' &amp;
-        ''' </summary>
-        Conjunction = 19
-        ''' <summary>
-        ''' |
-        ''' </summary>
-        InclusiveDisjunction = 20
+        Instantiation = 16
         ''' <summary>
         ''' ^
         ''' </summary>
-        ExclusiveDisjunction = 21
+        FromEnd = 17
+        ''' <summary>
+        ''' *
+        ''' </summary>
+        Indirection = 18
+        ''' <summary>
+        ''' &amp;
+        ''' </summary>
+        AddressOfOperator = 19
+        ''' <summary>
+        ''' &gt;
+        ''' </summary>
+        Distinct = 20
+        ''' <summary>
+        ''' .. onwards
+        ''' </summary>
+        Range = 21
+        ''' <summary>
+        ''' *
+        ''' </summary>
+        Multiplication = 22
+        ''' <summary>
+        ''' /
+        ''' </summary>
+        Division = 23
+        ''' <summary>
+        ''' %
+        ''' </summary>
+        Remainder = 24
+        ''' <summary>
+        ''' &gt;&lt;
+        ''' </summary>
+        Modulo = 25
+        ''' <summary>
+        ''' |n|
+        ''' </summary>
+        Intersection = 26
+        ''' <summary>
+        ''' +
+        ''' </summary>
+        Addition = 27
+        ''' <summary>
+        ''' -
+        ''' </summary>
+        Subtraction = 28
+        ''' <summary>
+        ''' |u|
+        ''' </summary>
+        Union = 29
+        ''' <summary>
+        ''' |\|
+        ''' </summary>
+        SetDifference = 30
+        ''' <summary>
+        ''' $
+        ''' </summary>
+        Formatting = 31
+        ''' <summary>
+        ''' &lt;&lt;
+        ''' </summary>
+        LeftShift = 32
+        ''' <summary>
+        ''' &gt;&gt;
+        ''' </summary>
+        RightShift = 33
+        ''' <summary>
+        ''' &gt;&gt;&gt;
+        ''' </summary>
+        LogicalRightShift = 34
+        ''' <summary>
+        ''' |&gt;
+        ''' </summary>
+        Pipe = 35
+        ''' <summary>
+        ''' &gt;
+        ''' </summary>
+        ExclusiveSuperiority = 36
+        ''' <summary>
+        ''' &gt;=
+        ''' </summary>
+        InclusiveSuperiority = 37
+        ''' <summary>
+        ''' &lt;
+        ''' </summary>
+        ExclusiveInferiority = 38
+        ''' <summary>
+        ''' &lt;=
+        ''' </summary>
+        InclusiveInferiority = 39
+        ''' <summary>
+        ''' is
+        ''' </summary>
+        TypeTesting = 40
+        ''' <summary>
+        ''' $$
+        ''' </summary>
+        StringMatch = 41
+        ''' <summary>
+        ''' @
+        ''' </summary>
+        Membership = 42
+        ''' <summary>
+        ''' !@
+        ''' </summary>
+        NonMembership = 43
+        ''' <summary>
+        ''' ==
+        ''' </summary>
+        Equality = 44
+        ''' <summary>
+        ''' !=
+        ''' </summary>
+        Inequality = 45
+        ''' <summary>
+        ''' &amp;
+        ''' </summary>
+        Conjunction = 46
+        ''' <summary>
+        ''' |
+        ''' </summary>
+        InclusiveDisjunction = 47
+        ''' <summary>
+        ''' ^
+        ''' </summary>
+        ExclusiveDisjunction = 48
         ''' <summary>
         ''' &amp;&amp;
         ''' </summary>
-        LogicalConjunction = 22
+        LogicalConjunction = 49
         ''' <summary>
         ''' ||
         ''' </summary>
-        LogicalDisjunction = 23
+        LogicalDisjunction = 50
+        ''' <summary>
+        ''' ??
+        ''' </summary>
+        Coalescence = 51
+        ''' <summary>
+        ''' ?!?
+        ''' </summary>
+        ThrowingCoalescence = 52
+        ''' <summary>
+        ''' +&gt;
+        ''' </summary>
+        Implication = 53
+        ''' <summary>
+        ''' &lt;!
+        ''' </summary>
+        Abjunction = 54
         ''' <summary>
         ''' ? :
         ''' </summary>
-        Conditional = 24
+        Conditional = 55
+        ''' <summary>
+        ''' !? :
+        ''' </summary>
+        FirstThrowingConditional = 56
+        ''' <summary>
+        ''' ?! :
+        ''' </summary>
+        SecondThrowingConditional = 57
         ''' <summary>
         ''' :=
         ''' </summary>
-        Assignment = 25
+        Assignment = 58
         ''' <summary>
         ''' +=
         ''' </summary>
-        AdditionAssignment = 26
+        AdditionAssignment = 59
         ''' <summary>
         ''' -=
         ''' </summary>
-        SubtractionAssignment = 27
+        SubtractionAssignment = 60
         ''' <summary>
         ''' *=
         ''' </summary>
-        MultiplicationAssignment = 28
+        MultiplicationAssignment = 61
         ''' <summary>
         ''' /=
         ''' </summary>
-        DivisionAssignment = 29
+        DivisionAssignment = 62
         ''' <summary>
         ''' %=
         ''' </summary>
-        ModuloAssignment = 30
+        RemainderAssignment = 63
+        ''' <summary>
+        ''' &gt;&lt;=
+        ''' </summary>
+        ModuloAssignment = 64
+        ''' <summary>
+        ''' $=
+        ''' </summary>
+        FormattingAssignment = 65
         ''' <summary>
         ''' &lt;&lt;=
         ''' </summary>
-        LeftShiftAssignment = 31
+        LeftShiftAssignment = 66
         ''' <summary>
         ''' &gt;&gt;=
         ''' </summary>
-        RightShiftAssignment = 32
+        RightShiftAssignment = 67
+        ''' <summary>
+        ''' &gt;&gt;&gt;=
+        ''' </summary>
+        LogicalRightShiftAssignment = 68
         ''' <summary>
         ''' &amp;=
         ''' </summary>
-        ConjunctionAssignment = 33
+        ConjunctionAssignment = 69
         ''' <summary>
         ''' |=
         ''' </summary>
-        InclusiveDisjunctionAssignment = 34
+        InclusiveDisjunctionAssignment = 70
         ''' <summary>
         ''' ^=
         ''' </summary>
-        ExclusiveDisjunctionAssignment = 35
+        ExclusiveDisjunctionAssignment = 71
+        ''' <summary>
+        ''' ??=
+        ''' </summary>
+        CoalescenceAssignment = 72
+        ''' <summary>
+        ''' ?!=
+        ''' </summary>
+        ThrowingCoalescenceAssignment = 73
+        ''' <summary>
+        ''' gives
+        ''' </summary>
+        GivesWord = 74
+        ''' <summary>
+        ''' throws
+        ''' </summary>
+        ThrowsWord = 75
         ''' <summary>
         ''' #[
         ''' </summary>
-        HashSquareOpen = 36
+        HashSquareOpen = 76
         ''' <summary>
         ''' ]#
         ''' </summary>
-        HashSquareClose = 37
+        HashSquareClose = 77
         ''' <summary>
         ''' (...) (postfix)
         ''' </summary>
-        Invocation = 38
+        Invocation = 78
         ''' <summary>
         ''' (...) (primary)
         ''' </summary>
-        Unit = 39
+        Unit = 79
         ''' <summary>
         ''' (...) (primary)
         ''' </summary>
-        Tuple = 40
+        Tuple = 80
         ''' <summary>
         ''' [...] (postfix)
         ''' </summary>
-        Indexer = 41
+        Indexer = 81
         ''' <summary>
         ''' [...] (primary)
         ''' </summary>
-        Collection = 42
+        Collection = 82
         ''' <summary>
         ''' {...} (primary)
         ''' </summary>
-        Array = 43
+        Array = 83
         ''' <summary>
         ''' #[...]# (postfix)
         ''' </summary>
-        TaggedIndex = 44
+        TaggedIndex = 84
+        ''' <summary>
+        ''' #[...]# (primary)
+        ''' </summary>
+        Mapping = 85
     End Enum
 
     ''' <summary>
@@ -192,41 +356,79 @@ Partial Public Module Interpreter
     ''' </summary>
     Friend ReadOnly OperatorTable As OperatorInfo() =
     {
-        New OperatorInfo(OperatorTokenType.Identity, "+", "identity", True),
-        New OperatorInfo(OperatorTokenType.Negation, "-", "negation", True),
-        New OperatorInfo(OperatorTokenType.Complement, "~", "complement", True),
-        New OperatorInfo(OperatorTokenType.LogicalNegation, "not", "logical negation", True),
-        New OperatorInfo(OperatorTokenType.Addition, "+", "addition", False),
-        New OperatorInfo(OperatorTokenType.Subtraction, "-", "subtraction", False),
-        New OperatorInfo(OperatorTokenType.Multiplication, "*", "multiplication", False),
-        New OperatorInfo(OperatorTokenType.Division, "/", "division", False),
-        New OperatorInfo(OperatorTokenType.Modulo, "%", "modulo", False),
-        New OperatorInfo(OperatorTokenType.Formatting, "$", "formatting", False),
-        New OperatorInfo(OperatorTokenType.LeftShift, "<<", "left shift", False),
-        New OperatorInfo(OperatorTokenType.RightShift, ">>", "right shift", False),
-        New OperatorInfo(OperatorTokenType.ExclusiveSuperiority, ">", "exclusive superiority", False),
-        New OperatorInfo(OperatorTokenType.InclusiveSuperiority, ">=", "inclusive superiority", False),
-        New OperatorInfo(OperatorTokenType.ExclusiveInferiority, "<", "exclusive inferiority", False),
-        New OperatorInfo(OperatorTokenType.InclusiveInferiority, "<=", "inclusive inferiority", False),
-        New OperatorInfo(OperatorTokenType.Equality, "==", "equality", False),
-        New OperatorInfo(OperatorTokenType.Inequality, "!=", "inequality", False),
-        New OperatorInfo(OperatorTokenType.Conjunction, "&", "conjunction", False),
-        New OperatorInfo(OperatorTokenType.InclusiveDisjunction, "|", "inclusive disjunction", False),
-        New OperatorInfo(OperatorTokenType.ExclusiveDisjunction, "^", "exclusive disjunction", False),
-        New OperatorInfo(OperatorTokenType.LogicalConjunction, "&&", "logical conjunction", False),
-        New OperatorInfo(OperatorTokenType.LogicalDisjunction, "||", "logical disjunction", False),
-        New OperatorInfo(OperatorTokenType.Conditional, "? :", "conditional", False),
-        New OperatorInfo(OperatorTokenType.Assignment, ":=", "assignment", False),
-        New OperatorInfo(OperatorTokenType.AdditionAssignment, "+=", "addition assignment", False),
-        New OperatorInfo(OperatorTokenType.SubtractionAssignment, "-=", "subtraction assignment", False),
-        New OperatorInfo(OperatorTokenType.MultiplicationAssignment, "*=", "multiplication assignment", False),
-        New OperatorInfo(OperatorTokenType.DivisionAssignment, "/=", "division assignment", False),
-        New OperatorInfo(OperatorTokenType.ModuloAssignment, "%=", "modulo assignment", False),
-        New OperatorInfo(OperatorTokenType.LeftShiftAssignment, "<<=", "left shift assignment", False),
-        New OperatorInfo(OperatorTokenType.RightShiftAssignment, ">>=", "right shift assignment", False),
-        New OperatorInfo(OperatorTokenType.ConjunctionAssignment, "&=", "conjunction assignment", False),
-        New OperatorInfo(OperatorTokenType.InclusiveDisjunctionAssignment, "|=", "inclusive disjunction assignment", False),
-        New OperatorInfo(OperatorTokenType.ExclusiveDisjunctionAssignment, "^=", "exclusive disjunction assignment", False)
+        New OperatorInfo(OperatorTokenType.PostfixIncrement, "++", "postfix increment", 1),
+        New OperatorInfo(OperatorTokenType.PostfixDecrement, "--", "postfix decrement", 1),
+        New OperatorInfo(OperatorTokenType.NullForgiveness, "!", "null forgiveness", 1),
+        New OperatorInfo(OperatorTokenType.MemberAccess, ".", "member access", 2),
+        New OperatorInfo(OperatorTokenType.ConditionalMemberAccess, "?.", "conditional member access", 2),
+        New OperatorInfo(OperatorTokenType.AttributeAccess, "'s", "attribute access", 2),
+        New OperatorInfo(OperatorTokenType.Identity, "+", "identity", 1),
+        New OperatorInfo(OperatorTokenType.Negation, "-", "negation", 1),
+        New OperatorInfo(OperatorTokenType.Complement, "~", "complement", 1),
+        New OperatorInfo(OperatorTokenType.LogicalNegation, "!", "logical negation", 1),
+        New OperatorInfo(OperatorTokenType.PrefixIncrement, "++", "prefix increment", 1),
+        New OperatorInfo(OperatorTokenType.PrefixDecrement, "--", "prefix decrement", 1),
+        New OperatorInfo(OperatorTokenType.SizeOf, "sizeof", "size of", 1),
+        New OperatorInfo(OperatorTokenType.NameOfOperator, "nameof", "name of operator", 1),
+        New OperatorInfo(OperatorTokenType.TypeOfOperator, "some", "type of operator", 1),
+        New OperatorInfo(OperatorTokenType.Instantiation, "new", "instantiation", 1),
+        New OperatorInfo(OperatorTokenType.FromEnd, "^", "from end", 1),
+        New OperatorInfo(OperatorTokenType.Indirection, "*", "indirection", 1),
+        New OperatorInfo(OperatorTokenType.AddressOfOperator, "&", "address of operator", 1),
+        New OperatorInfo(OperatorTokenType.Distinct, ">", "distinct", 1),
+        New OperatorInfo(OperatorTokenType.Range, ".. onwards", "range", 2),
+        New OperatorInfo(OperatorTokenType.Multiplication, "*", "multiplication", 2),
+        New OperatorInfo(OperatorTokenType.Division, "/", "division", 2),
+        New OperatorInfo(OperatorTokenType.Remainder, "%", "remainder", 2),
+        New OperatorInfo(OperatorTokenType.Modulo, "><", "modulo", 2),
+        New OperatorInfo(OperatorTokenType.Intersection, "|n|", "intersection", 2),
+        New OperatorInfo(OperatorTokenType.Addition, "+", "addition", 2),
+        New OperatorInfo(OperatorTokenType.Subtraction, "-", "subtraction", 2),
+        New OperatorInfo(OperatorTokenType.Union, "|u|", "union", 2),
+        New OperatorInfo(OperatorTokenType.SetDifference, "|\|", "set difference", 2),
+        New OperatorInfo(OperatorTokenType.Formatting, "$", "formatting", 2),
+        New OperatorInfo(OperatorTokenType.LeftShift, "<<", "left shift", 2),
+        New OperatorInfo(OperatorTokenType.RightShift, ">>", "right shift", 2),
+        New OperatorInfo(OperatorTokenType.LogicalRightShift, ">>>", "logical right shift", 2),
+        New OperatorInfo(OperatorTokenType.Pipe, "|>", "pipe", 2),
+        New OperatorInfo(OperatorTokenType.ExclusiveSuperiority, ">", "exclusive superiority", 2),
+        New OperatorInfo(OperatorTokenType.InclusiveSuperiority, ">=", "inclusive superiority", 2),
+        New OperatorInfo(OperatorTokenType.ExclusiveInferiority, "<", "exclusive inferiority", 2),
+        New OperatorInfo(OperatorTokenType.InclusiveInferiority, "<=", "inclusive inferiority", 2),
+        New OperatorInfo(OperatorTokenType.TypeTesting, "is", "type testing", 2),
+        New OperatorInfo(OperatorTokenType.StringMatch, "$$", "string match", 2),
+        New OperatorInfo(OperatorTokenType.Membership, "@", "membership", 2),
+        New OperatorInfo(OperatorTokenType.NonMembership, "!@", "non membership", 2),
+        New OperatorInfo(OperatorTokenType.Equality, "==", "equality", 2),
+        New OperatorInfo(OperatorTokenType.Inequality, "!=", "inequality", 2),
+        New OperatorInfo(OperatorTokenType.Conjunction, "&", "conjunction", 2),
+        New OperatorInfo(OperatorTokenType.InclusiveDisjunction, "|", "inclusive disjunction", 2),
+        New OperatorInfo(OperatorTokenType.ExclusiveDisjunction, "^", "exclusive disjunction", 2),
+        New OperatorInfo(OperatorTokenType.LogicalConjunction, "&&", "logical conjunction", 2),
+        New OperatorInfo(OperatorTokenType.LogicalDisjunction, "||", "logical disjunction", 2),
+        New OperatorInfo(OperatorTokenType.Coalescence, "??", "coalescence", 2),
+        New OperatorInfo(OperatorTokenType.ThrowingCoalescence, "?!?", "throwing coalescence", 2),
+        New OperatorInfo(OperatorTokenType.Implication, "+>", "implication", 2),
+        New OperatorInfo(OperatorTokenType.Abjunction, "<!", "abjunction", 2),
+        New OperatorInfo(OperatorTokenType.Conditional, "? :", "conditional", 3),
+        New OperatorInfo(OperatorTokenType.FirstThrowingConditional, "!? :", "first throwing conditional", 3),
+        New OperatorInfo(OperatorTokenType.SecondThrowingConditional, "?! :", "second throwing conditional", 3),
+        New OperatorInfo(OperatorTokenType.Assignment, ":=", "assignment", 2),
+        New OperatorInfo(OperatorTokenType.AdditionAssignment, "+=", "addition assignment", 2),
+        New OperatorInfo(OperatorTokenType.SubtractionAssignment, "-=", "subtraction assignment", 2),
+        New OperatorInfo(OperatorTokenType.MultiplicationAssignment, "*=", "multiplication assignment", 2),
+        New OperatorInfo(OperatorTokenType.DivisionAssignment, "/=", "division assignment", 2),
+        New OperatorInfo(OperatorTokenType.RemainderAssignment, "%=", "remainder assignment", 2),
+        New OperatorInfo(OperatorTokenType.ModuloAssignment, "><=", "modulo assignment", 2),
+        New OperatorInfo(OperatorTokenType.FormattingAssignment, "$=", "formatting assignment", 2),
+        New OperatorInfo(OperatorTokenType.LeftShiftAssignment, "<<=", "left shift assignment", 2),
+        New OperatorInfo(OperatorTokenType.RightShiftAssignment, ">>=", "right shift assignment", 2),
+        New OperatorInfo(OperatorTokenType.LogicalRightShiftAssignment, ">>>=", "logical right shift assignment", 2),
+        New OperatorInfo(OperatorTokenType.ConjunctionAssignment, "&=", "conjunction assignment", 2),
+        New OperatorInfo(OperatorTokenType.InclusiveDisjunctionAssignment, "|=", "inclusive disjunction assignment", 2),
+        New OperatorInfo(OperatorTokenType.ExclusiveDisjunctionAssignment, "^=", "exclusive disjunction assignment", 2),
+        New OperatorInfo(OperatorTokenType.CoalescenceAssignment, "??=", "coalescence assignment", 2),
+        New OperatorInfo(OperatorTokenType.ThrowingCoalescenceAssignment, "?!=", "throwing coalescence assignment", 2)
     }
 
     ''' <summary>
@@ -251,45 +453,109 @@ Partial Public Module Interpreter
     ''' </summary>
     Friend ReadOnly Operators As New Dictionary(Of String, OperatorTokenType)(StringComparer.OrdinalIgnoreCase) From
     {
-        {"~", OperatorTokenType.Complement},
-        {"not", OperatorTokenType.LogicalNegation},
-        {"+", OperatorTokenType.Addition},
-        {"-", OperatorTokenType.Subtraction},
-        {"*", OperatorTokenType.Multiplication},
-        {"/", OperatorTokenType.Division},
-        {"%", OperatorTokenType.Modulo},
-        {"$", OperatorTokenType.Formatting},
-        {"<<", OperatorTokenType.LeftShift},
-        {">>", OperatorTokenType.RightShift},
-        {">", OperatorTokenType.ExclusiveSuperiority},
-        {">=", OperatorTokenType.InclusiveSuperiority},
-        {"<", OperatorTokenType.ExclusiveInferiority},
-        {"<=", OperatorTokenType.InclusiveInferiority},
+        {"%=", OperatorTokenType.RemainderAssignment},
+        {"/=", OperatorTokenType.DivisionAssignment},
+        {"$=", OperatorTokenType.FormattingAssignment},
+        {"><=", OperatorTokenType.ModuloAssignment},
+        {"+=", OperatorTokenType.AdditionAssignment},
+        {":=", OperatorTokenType.Assignment},
+        {"*=", OperatorTokenType.MultiplicationAssignment},
+        {"-=", OperatorTokenType.SubtractionAssignment},
+        {"^=", OperatorTokenType.ExclusiveDisjunctionAssignment},
+        {"|=", OperatorTokenType.InclusiveDisjunctionAssignment},
+        {"?!=", OperatorTokenType.ThrowingCoalescenceAssignment},
+        {"??=", OperatorTokenType.CoalescenceAssignment},
+        {">>=", OperatorTokenType.RightShiftAssignment},
+        {"<<=", OperatorTokenType.LeftShiftAssignment},
+        {"&=", OperatorTokenType.ConjunctionAssignment},
+        {">>>=", OperatorTokenType.LogicalRightShiftAssignment},
+        {"!?", OperatorTokenType.FirstThrowingConditional},
+        {":", OperatorTokenType.Conditional},
+        {"?", OperatorTokenType.Conditional},
+        {"?!", OperatorTokenType.SecondThrowingConditional},
+        {"+>", OperatorTokenType.Implication},
+        {"<!", OperatorTokenType.Abjunction},
+        {"??", OperatorTokenType.Coalescence},
+        {"?!?", OperatorTokenType.ThrowingCoalescence},
+        {"||", OperatorTokenType.LogicalDisjunction},
+        {"&&", OperatorTokenType.LogicalConjunction},
+        {"^", OperatorTokenType.ExclusiveDisjunction},
+        {"|", OperatorTokenType.InclusiveDisjunction},
+        {"&", OperatorTokenType.Conjunction},
         {"==", OperatorTokenType.Equality},
         {"!=", OperatorTokenType.Inequality},
-        {"&", OperatorTokenType.Conjunction},
-        {"|", OperatorTokenType.InclusiveDisjunction},
-        {"^", OperatorTokenType.ExclusiveDisjunction},
-        {"&&", OperatorTokenType.LogicalConjunction},
-        {"||", OperatorTokenType.LogicalDisjunction},
-        {"?", OperatorTokenType.Conditional},
-        {":", OperatorTokenType.Conditional},
-        {":=", OperatorTokenType.Assignment},
-        {"+=", OperatorTokenType.AdditionAssignment},
-        {"-=", OperatorTokenType.SubtractionAssignment},
-        {"*=", OperatorTokenType.MultiplicationAssignment},
-        {"/=", OperatorTokenType.DivisionAssignment},
-        {"%=", OperatorTokenType.ModuloAssignment},
-        {"<<=", OperatorTokenType.LeftShiftAssignment},
-        {">>=", OperatorTokenType.RightShiftAssignment},
-        {"&=", OperatorTokenType.ConjunctionAssignment},
-        {"|=", OperatorTokenType.InclusiveDisjunctionAssignment},
-        {"^=", OperatorTokenType.ExclusiveDisjunctionAssignment},
+        {"is", OperatorTokenType.TypeTesting},
+        {"<=", OperatorTokenType.InclusiveInferiority},
+        {"$$", OperatorTokenType.StringMatch},
+        {"!@", OperatorTokenType.NonMembership},
+        {"@", OperatorTokenType.Membership},
+        {"<", OperatorTokenType.ExclusiveInferiority},
+        {">", OperatorTokenType.ExclusiveSuperiority},
+        {">=", OperatorTokenType.InclusiveSuperiority},
+        {"|>", OperatorTokenType.Pipe},
+        {"<<", OperatorTokenType.LeftShift},
+        {">>", OperatorTokenType.RightShift},
+        {">>>", OperatorTokenType.LogicalRightShift},
+        {"$", OperatorTokenType.Formatting},
+        {"-", OperatorTokenType.Subtraction},
+        {"+", OperatorTokenType.Addition},
+        {"|\|", OperatorTokenType.SetDifference},
+        {"|u|", OperatorTokenType.Union},
+        {"/", OperatorTokenType.Division},
+        {"*", OperatorTokenType.Multiplication},
+        {"%", OperatorTokenType.Remainder},
+        {"|n|", OperatorTokenType.Intersection},
+        {"><", OperatorTokenType.Modulo},
+        {"..", OperatorTokenType.Range},
+        {"onwards", OperatorTokenType.Range},
+        {".", OperatorTokenType.MemberAccess},
+        {"?.", OperatorTokenType.ConditionalMemberAccess},
+        {"'s", OperatorTokenType.AttributeAccess},
+        {"!", OperatorTokenType.LogicalNegation},
+        {"~", OperatorTokenType.Complement},
+        {"++", OperatorTokenType.PostfixIncrement},
+        {"--", OperatorTokenType.PostfixDecrement},
+        {"new", OperatorTokenType.Instantiation},
+        {"sizeof", OperatorTokenType.SizeOf},
+        {"some", OperatorTokenType.TypeOfOperator},
+        {"nameof", OperatorTokenType.NameOfOperator},
+        {"gives", OperatorTokenType.GivesWord},
+        {"throws", OperatorTokenType.ThrowsWord},
         {"#[", OperatorTokenType.HashSquareOpen},
         {"]#", OperatorTokenType.HashSquareClose},
+        {"not", OperatorTokenType.LogicalNegation},
+        {"more", OperatorTokenType.PrefixIncrement},
+        {"less", OperatorTokenType.PrefixDecrement},
+        {"at", OperatorTokenType.Indirection},
+        {"whence", OperatorTokenType.AddressOfOperator},
+        {"distinct", OperatorTokenType.Distinct},
+        {"to", OperatorTokenType.Range},
+        {"rem", OperatorTokenType.Remainder},
         {"mod", OperatorTokenType.Modulo},
+        {"intersect", OperatorTokenType.Intersection},
+        {"union", OperatorTokenType.Union},
+        {"except", OperatorTokenType.SetDifference},
         {"madlib", OperatorTokenType.Formatting},
-        {"<>", OperatorTokenType.Inequality}
+        {"into", OperatorTokenType.Pipe},
+        {"above", OperatorTokenType.ExclusiveSuperiority},
+        {"atleast", OperatorTokenType.InclusiveSuperiority},
+        {"below", OperatorTokenType.ExclusiveInferiority},
+        {"atmost", OperatorTokenType.InclusiveInferiority},
+        {"matches", OperatorTokenType.StringMatch},
+        {"includes", OperatorTokenType.Membership},
+        {"excludes", OperatorTokenType.NonMembership},
+        {"equals", OperatorTokenType.Equality},
+        {"<>", OperatorTokenType.Inequality},
+        {"differs", OperatorTokenType.Inequality},
+        {"and", OperatorTokenType.Conjunction},
+        {"or", OperatorTokenType.InclusiveDisjunction},
+        {"xor", OperatorTokenType.ExclusiveDisjunction},
+        {"andalso", OperatorTokenType.LogicalConjunction},
+        {"orelse", OperatorTokenType.LogicalDisjunction},
+        {"ormaybe", OperatorTokenType.Coalescence},
+        {"elsethrow", OperatorTokenType.ThrowingCoalescence},
+        {"implies", OperatorTokenType.Implication},
+        {"outside", OperatorTokenType.Abjunction}
     }
 
     ''' <summary>
@@ -297,13 +563,147 @@ Partial Public Module Interpreter
     ''' </summary>
     Friend ReadOnly Aliases As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase) From
     {
-        {"mod", "%"},
+        {"to", ".."},
+        {"rem", "%"},
+        {"mod", "><"},
+        {"intersect", "|n|"},
+        {"union", "|u|"},
+        {"except", "|\|"},
         {"madlib", "$"},
-        {"<>", "!="}
+        {"into", "|>"},
+        {"above", ">"},
+        {"atleast", ">="},
+        {"below", "<"},
+        {"atmost", "<="},
+        {"matches", "$$"},
+        {"includes", "@"},
+        {"excludes", "!@"},
+        {"equals", "=="},
+        {"<>", "!="},
+        {"differs", "!="},
+        {"and", "&"},
+        {"or", "|"},
+        {"xor", "^"},
+        {"andalso", "&&"},
+        {"orelse", "||"},
+        {"ormaybe", "??"},
+        {"implies", "+>"},
+        {"outside", "<!"}
     }
 
     Partial Public Class Parser
 #Region "Branch definitions"
+        ''' <summary>
+        ''' A postfix increment. (a++)
+        ''' </summary>
+        Public NotInheritable Class PostfixIncrementBranch : Inherits UnaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.PostfixIncrement
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="PostfixIncrementBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            Public Sub New(left As INode)
+                MyBase.New(left)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A postfix decrement. (a--)
+        ''' </summary>
+        Public NotInheritable Class PostfixDecrementBranch : Inherits UnaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.PostfixDecrement
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="PostfixDecrementBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            Public Sub New(left As INode)
+                MyBase.New(left)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A null forgiveness. (a!)
+        ''' </summary>
+        Public NotInheritable Class NullForgivenessBranch : Inherits UnaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.NullForgiveness
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="NullForgivenessBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            Public Sub New(left As INode)
+                MyBase.New(left)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A member access. (a . b)
+        ''' </summary>
+        Public NotInheritable Class MemberAccessBranch : Inherits BinaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.MemberAccess
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="MemberAccessBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A conditional member access. (a ?. b)
+        ''' </summary>
+        Public NotInheritable Class ConditionalMemberAccessBranch : Inherits BinaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.ConditionalMemberAccess
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="ConditionalMemberAccessBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' An attribute access. (a 's b)
+        ''' </summary>
+        Public NotInheritable Class AttributeAccessBranch : Inherits BinaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.AttributeAccess
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="AttributeAccessBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
         ''' <summary>
         ''' An identity. (+a)
         ''' </summary>
@@ -359,9 +759,9 @@ Partial Public Module Interpreter
             End Sub
         End Class
         ''' <summary>
-        ''' A logical negation. (nota)
+        ''' A logical negation. (!a)
         ''' </summary>
-        Public NotInheritable Class LogicalNegationBranch : Inherits UnaryBranch
+        Public NotInheritable Class LogicalNegationBranch : Inherits UnaryBranch : Implements IBooleanNode
             Public Overrides ReadOnly Property Type As OperatorTokenType
                 Get
                     Return OperatorTokenType.LogicalNegation
@@ -377,36 +777,197 @@ Partial Public Module Interpreter
             End Sub
         End Class
         ''' <summary>
-        ''' An addition. (a + b)
+        ''' A prefix increment. (++a)
         ''' </summary>
-        Public NotInheritable Class AdditionBranch : Inherits BinaryBranch
+        Public NotInheritable Class PrefixIncrementBranch : Inherits UnaryBranch
             Public Overrides ReadOnly Property Type As OperatorTokenType
                 Get
-                    Return OperatorTokenType.Addition
+                    Return OperatorTokenType.PrefixIncrement
                 End Get
             End Property
 
             ''' <summary>
-            ''' Initialises a new <see cref="AdditionBranch"/>.
+            ''' Initialises a new <see cref="PrefixIncrementBranch"/>.
             ''' </summary>
             ''' <param name="left">The left child.</param>
-            ''' <param name="right">The right child.</param>
-            Public Sub New(left As INode, right As INode)
-                MyBase.New(left, right)
+            Public Sub New(left As INode)
+                MyBase.New(left)
             End Sub
         End Class
         ''' <summary>
-        ''' A subtraction. (a - b)
+        ''' A prefix decrement. (--a)
         ''' </summary>
-        Public NotInheritable Class SubtractionBranch : Inherits BinaryBranch
+        Public NotInheritable Class PrefixDecrementBranch : Inherits UnaryBranch
             Public Overrides ReadOnly Property Type As OperatorTokenType
                 Get
-                    Return OperatorTokenType.Subtraction
+                    Return OperatorTokenType.PrefixDecrement
                 End Get
             End Property
 
             ''' <summary>
-            ''' Initialises a new <see cref="SubtractionBranch"/>.
+            ''' Initialises a new <see cref="PrefixDecrementBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            Public Sub New(left As INode)
+                MyBase.New(left)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A size of. (sizeofa)
+        ''' </summary>
+        Public NotInheritable Class SizeOfBranch : Inherits UnaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.SizeOf
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="SizeOfBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            Public Sub New(left As INode)
+                MyBase.New(left)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A name of operator. (nameofa)
+        ''' </summary>
+        Public NotInheritable Class NameOfOperatorBranch : Inherits UnaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.NameOfOperator
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="NameOfOperatorBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            Public Sub New(left As INode)
+                MyBase.New(left)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A type of operator. (somea)
+        ''' </summary>
+        Public NotInheritable Class TypeOfOperatorBranch : Inherits UnaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.TypeOfOperator
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="TypeOfOperatorBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            Public Sub New(left As INode)
+                MyBase.New(left)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' An instantiation. (newa)
+        ''' </summary>
+        Public NotInheritable Class InstantiationBranch : Inherits UnaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.Instantiation
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="InstantiationBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            Public Sub New(left As INode)
+                MyBase.New(left)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A from end. (^a)
+        ''' </summary>
+        Public NotInheritable Class FromEndBranch : Inherits UnaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.FromEnd
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="FromEndBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            Public Sub New(left As INode)
+                MyBase.New(left)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' An indirection. (*a)
+        ''' </summary>
+        Public NotInheritable Class IndirectionBranch : Inherits UnaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.Indirection
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="IndirectionBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            Public Sub New(left As INode)
+                MyBase.New(left)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' An address of operator. (&amp;a)
+        ''' </summary>
+        Public NotInheritable Class AddressOfOperatorBranch : Inherits UnaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.AddressOfOperator
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="AddressOfOperatorBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            Public Sub New(left As INode)
+                MyBase.New(left)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A distinct. (&gt;a)
+        ''' </summary>
+        Public NotInheritable Class DistinctBranch : Inherits UnaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.Distinct
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="DistinctBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            Public Sub New(left As INode)
+                MyBase.New(left)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A range. (a .. b)
+        ''' </summary>
+        Public NotInheritable Class RangeBranch : Inherits BinaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.Range
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="RangeBranch"/>.
             ''' </summary>
             ''' <param name="left">The left child.</param>
             ''' <param name="right">The right child.</param>
@@ -453,7 +1014,26 @@ Partial Public Module Interpreter
             End Sub
         End Class
         ''' <summary>
-        ''' A modulo. (a % b)
+        ''' A remainder. (a % b)
+        ''' </summary>
+        Public NotInheritable Class RemainderBranch : Inherits BinaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.Remainder
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="RemainderBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A modulo. (a &gt;&lt; b)
         ''' </summary>
         Public NotInheritable Class ModuloBranch : Inherits BinaryBranch
             Public Overrides ReadOnly Property Type As OperatorTokenType
@@ -464,6 +1044,101 @@ Partial Public Module Interpreter
 
             ''' <summary>
             ''' Initialises a new <see cref="ModuloBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' An intersection. (a |n| b)
+        ''' </summary>
+        Public NotInheritable Class IntersectionBranch : Inherits BinaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.Intersection
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="IntersectionBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' An addition. (a + b)
+        ''' </summary>
+        Public NotInheritable Class AdditionBranch : Inherits BinaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.Addition
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="AdditionBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A subtraction. (a - b)
+        ''' </summary>
+        Public NotInheritable Class SubtractionBranch : Inherits BinaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.Subtraction
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="SubtractionBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' An union. (a |u| b)
+        ''' </summary>
+        Public NotInheritable Class UnionBranch : Inherits BinaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.Union
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="UnionBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A set difference. (a |\| b)
+        ''' </summary>
+        Public NotInheritable Class SetDifferenceBranch : Inherits BinaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.SetDifference
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="SetDifferenceBranch"/>.
             ''' </summary>
             ''' <param name="left">The left child.</param>
             ''' <param name="right">The right child.</param>
@@ -521,6 +1196,44 @@ Partial Public Module Interpreter
 
             ''' <summary>
             ''' Initialises a new <see cref="RightShiftBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A logical right shift. (a &gt;&gt;&gt; b)
+        ''' </summary>
+        Public NotInheritable Class LogicalRightShiftBranch : Inherits BinaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.LogicalRightShift
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="LogicalRightShiftBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A pipe. (a |&gt; b)
+        ''' </summary>
+        Public NotInheritable Class PipeBranch : Inherits BinaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.Pipe
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="PipeBranch"/>.
             ''' </summary>
             ''' <param name="left">The left child.</param>
             ''' <param name="right">The right child.</param>
@@ -597,6 +1310,82 @@ Partial Public Module Interpreter
 
             ''' <summary>
             ''' Initialises a new <see cref="InclusiveInferiorityBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A type testing. (a is b)
+        ''' </summary>
+        Public NotInheritable Class TypeTestingBranch : Inherits BinaryBranch : Implements IBooleanNode
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.TypeTesting
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="TypeTestingBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A string match. (a $$ b)
+        ''' </summary>
+        Public NotInheritable Class StringMatchBranch : Inherits BinaryBranch : Implements IBooleanNode
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.StringMatch
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="StringMatchBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A membership. (a @ b)
+        ''' </summary>
+        Public NotInheritable Class MembershipBranch : Inherits BinaryBranch : Implements IBooleanNode
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.Membership
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="MembershipBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A non membership. (a !@ b)
+        ''' </summary>
+        Public NotInheritable Class NonMembershipBranch : Inherits BinaryBranch : Implements IBooleanNode
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.NonMembership
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="NonMembershipBranch"/>.
             ''' </summary>
             ''' <param name="left">The left child.</param>
             ''' <param name="right">The right child.</param>
@@ -738,6 +1527,82 @@ Partial Public Module Interpreter
             End Sub
         End Class
         ''' <summary>
+        ''' A coalescence. (a ?? b)
+        ''' </summary>
+        Public NotInheritable Class CoalescenceBranch : Inherits BinaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.Coalescence
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="CoalescenceBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A throwing coalescence. (a ?!? b)
+        ''' </summary>
+        Public NotInheritable Class ThrowingCoalescenceBranch : Inherits BinaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.ThrowingCoalescence
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="ThrowingCoalescenceBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' An implication. (a +&gt; b)
+        ''' </summary>
+        Public NotInheritable Class ImplicationBranch : Inherits BinaryBranch : Implements IBooleanNode
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.Implication
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="ImplicationBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' An abjunction. (a &lt;! b)
+        ''' </summary>
+        Public NotInheritable Class AbjunctionBranch : Inherits BinaryBranch : Implements IBooleanNode
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.Abjunction
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="AbjunctionBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+        ''' <summary>
         ''' A conditional. (a ? b : c)
         ''' </summary>
         Public NotInheritable Class ConditionalBranch : Inherits TernaryBranch
@@ -749,6 +1614,46 @@ Partial Public Module Interpreter
 
             ''' <summary>
             ''' Initialises a new <see cref="ConditionalBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            ''' <param name="middle">The middle child.</param>
+            Public Sub New(left As INode, right As INode, middle As INode)
+                MyBase.New(left, right, middle)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A first throwing conditional. (a !? b : c)
+        ''' </summary>
+        Public NotInheritable Class FirstThrowingConditionalBranch : Inherits TernaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.FirstThrowingConditional
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="FirstThrowingConditionalBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            ''' <param name="middle">The middle child.</param>
+            Public Sub New(left As INode, right As INode, middle As INode)
+                MyBase.New(left, right, middle)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A second throwing conditional. (a ?! b : c)
+        ''' </summary>
+        Public NotInheritable Class SecondThrowingConditionalBranch : Inherits TernaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.SecondThrowingConditional
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="SecondThrowingConditionalBranch"/>.
             ''' </summary>
             ''' <param name="left">The left child.</param>
             ''' <param name="right">The right child.</param>
@@ -853,7 +1758,26 @@ Partial Public Module Interpreter
             End Sub
         End Class
         ''' <summary>
-        ''' A modulo assignment. (a %= b)
+        ''' A remainder assignment. (a %= b)
+        ''' </summary>
+        Public NotInheritable Class RemainderAssignmentBranch : Inherits BinaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.RemainderAssignment
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="RemainderAssignmentBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A modulo assignment. (a &gt;&lt;= b)
         ''' </summary>
         Public NotInheritable Class ModuloAssignmentBranch : Inherits BinaryBranch
             Public Overrides ReadOnly Property Type As OperatorTokenType
@@ -864,6 +1788,25 @@ Partial Public Module Interpreter
 
             ''' <summary>
             ''' Initialises a new <see cref="ModuloAssignmentBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A formatting assignment. (a $= b)
+        ''' </summary>
+        Public NotInheritable Class FormattingAssignmentBranch : Inherits BinaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.FormattingAssignment
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="FormattingAssignmentBranch"/>.
             ''' </summary>
             ''' <param name="left">The left child.</param>
             ''' <param name="right">The right child.</param>
@@ -902,6 +1845,25 @@ Partial Public Module Interpreter
 
             ''' <summary>
             ''' Initialises a new <see cref="RightShiftAssignmentBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A logical right shift assignment. (a &gt;&gt;&gt;= b)
+        ''' </summary>
+        Public NotInheritable Class LogicalRightShiftAssignmentBranch : Inherits BinaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.LogicalRightShiftAssignment
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="LogicalRightShiftAssignmentBranch"/>.
             ''' </summary>
             ''' <param name="left">The left child.</param>
             ''' <param name="right">The right child.</param>
@@ -959,6 +1921,44 @@ Partial Public Module Interpreter
 
             ''' <summary>
             ''' Initialises a new <see cref="ExclusiveDisjunctionAssignmentBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A coalescence assignment. (a ??= b)
+        ''' </summary>
+        Public NotInheritable Class CoalescenceAssignmentBranch : Inherits BinaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.CoalescenceAssignment
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="CoalescenceAssignmentBranch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+        ''' <summary>
+        ''' A throwing coalescence assignment. (a ?!= b)
+        ''' </summary>
+        Public NotInheritable Class ThrowingCoalescenceAssignmentBranch : Inherits BinaryBranch
+            Public Overrides ReadOnly Property Type As OperatorTokenType
+                Get
+                    Return OperatorTokenType.ThrowingCoalescenceAssignment
+                End Get
+            End Property
+
+            ''' <summary>
+            ''' Initialises a new <see cref="ThrowingCoalescenceAssignmentBranch"/>.
             ''' </summary>
             ''' <param name="left">The left child.</param>
             ''' <param name="right">The right child.</param>
@@ -1097,6 +2097,24 @@ Partial Public Module Interpreter
                 MyBase.New(target, args)
             End Sub
         End Class
+        ''' <summary>
+        ''' A mapping. (#[...]#)
+        ''' </summary>
+        Public NotInheritable Class MappingBranch : Inherits Inflorescence
+            Public Overrides ReadOnly Property Type As OperatorTokenType 
+                Get 
+                    Return OperatorTokenType.Mapping 
+                End Get 
+            End Property 
+
+            ''' <summary>
+            ''' Initialises a new <see cref="MappingBranch"/>.
+            ''' </summary>
+            ''' <param name="items">The bracketed items.</param>
+            Public Sub New(items As IEnumerable(Of INode))
+                MyBase.New(items)
+            End Sub
+        End Class
 #End Region
 #Region "Main AST generation"
         ''' <summary>
@@ -1111,53 +2129,69 @@ Partial Public Module Interpreter
         End Function
 
         ''' <summary>
-        ''' Assignment = Ternary [ (':=' | '+=' | '-=' | '*=' | '/=' | '%=' | '&lt;&lt;=' | '&gt;&gt;=' | '&amp;=' | '|=' | '^=') Assignment ]
+        ''' Assignment = Ternary [ (':=' | '+=' | '-=' | '*=' | '/=' | '%=' | '&gt;&lt;=' | '$=' | '&lt;&lt;=' | '&gt;&gt;=' | '&gt;&gt;&gt;=' | '&amp;=' | '|=' | '^=' | '??=' | '?!=') Assignment ]
         ''' </summary>
         Private Function ParseAssignment() As INode
             _chkstk() : Dim left As INode = ParseTernary()
 
-            If IsOperator(":=") OrElse IsOperator("+=") OrElse IsOperator("-=") OrElse IsOperator("*=") OrElse IsOperator("/=") OrElse IsOperator("%=") OrElse IsOperator("<<=") OrElse IsOperator(">>=") OrElse IsOperator("&=") OrElse IsOperator("|=") OrElse IsOperator("^=") Then
+            If IsOperator(":=") OrElse IsOperator("+=") OrElse IsOperator("-=") OrElse IsOperator("*=") OrElse IsOperator("/=") OrElse IsOperator("%=") OrElse IsOperator("><=") OrElse IsOperator("$=") OrElse IsOperator("<<=") OrElse IsOperator(">>=") OrElse IsOperator(">>>=") OrElse IsOperator("&=") OrElse IsOperator("|=") OrElse IsOperator("^=") OrElse IsOperator("??=") OrElse IsOperator("?!=") Then
                 Dim tc As Token = curr : Dim op As String = curr.Unbox.Value
                 _adv()
 
                 REM recursing instead of looping makes this right-associative
                 Dim right As INode = ParseAssignment()
 
-                If op = ":=" Then
+                If String.Equals(op, ":=", StringComparison.OrdinalIgnoreCase) Then
                     RequireOperand(left, "a", tc, GetType(IdentifierLeaf))
                     Return New AssignmentBranch(left, right)
-                ElseIf op = "+=" Then
+                ElseIf String.Equals(op, "+=", StringComparison.OrdinalIgnoreCase) Then
                     RequireOperand(left, "a", tc, GetType(IdentifierLeaf))
                     Return New AdditionAssignmentBranch(left, right)
-                ElseIf op = "-=" Then
+                ElseIf String.Equals(op, "-=", StringComparison.OrdinalIgnoreCase) Then
                     RequireOperand(left, "a", tc, GetType(IdentifierLeaf))
                     Return New SubtractionAssignmentBranch(left, right)
-                ElseIf op = "*=" Then
+                ElseIf String.Equals(op, "*=", StringComparison.OrdinalIgnoreCase) Then
                     RequireOperand(left, "a", tc, GetType(IdentifierLeaf))
                     Return New MultiplicationAssignmentBranch(left, right)
-                ElseIf op = "/=" Then
+                ElseIf String.Equals(op, "/=", StringComparison.OrdinalIgnoreCase) Then
                     RequireOperand(left, "a", tc, GetType(IdentifierLeaf))
                     RequireValue(right, "b", tc, OperandRule.Nonzero, True)
                     Return New DivisionAssignmentBranch(left, right)
-                ElseIf op = "%=" Then
+                ElseIf String.Equals(op, "%=", StringComparison.OrdinalIgnoreCase) Then
+                    RequireOperand(left, "a", tc, GetType(IdentifierLeaf))
+                    RequireValue(right, "b", tc, OperandRule.Nonzero, True)
+                    Return New RemainderAssignmentBranch(left, right)
+                ElseIf String.Equals(op, "><=", StringComparison.OrdinalIgnoreCase) Then
                     RequireOperand(left, "a", tc, GetType(IdentifierLeaf))
                     RequireValue(right, "b", tc, OperandRule.Nonzero, True)
                     Return New ModuloAssignmentBranch(left, right)
-                ElseIf op = "<<=" Then
+                ElseIf String.Equals(op, "$=", StringComparison.OrdinalIgnoreCase) Then
+                    RequireOperand(left, "a", tc, GetType(IdentifierLeaf))
+                    Return New FormattingAssignmentBranch(left, right)
+                ElseIf String.Equals(op, "<<=", StringComparison.OrdinalIgnoreCase) Then
                     RequireOperand(left, "a", tc, GetType(IdentifierLeaf))
                     Return New LeftShiftAssignmentBranch(left, right)
-                ElseIf op = ">>=" Then
+                ElseIf String.Equals(op, ">>=", StringComparison.OrdinalIgnoreCase) Then
                     RequireOperand(left, "a", tc, GetType(IdentifierLeaf))
                     Return New RightShiftAssignmentBranch(left, right)
-                ElseIf op = "&=" Then
+                ElseIf String.Equals(op, ">>>=", StringComparison.OrdinalIgnoreCase) Then
+                    RequireOperand(left, "a", tc, GetType(IdentifierLeaf))
+                    Return New LogicalRightShiftAssignmentBranch(left, right)
+                ElseIf String.Equals(op, "&=", StringComparison.OrdinalIgnoreCase) Then
                     RequireOperand(left, "a", tc, GetType(IdentifierLeaf))
                     Return New ConjunctionAssignmentBranch(left, right)
-                ElseIf op = "|=" Then
+                ElseIf String.Equals(op, "|=", StringComparison.OrdinalIgnoreCase) Then
                     RequireOperand(left, "a", tc, GetType(IdentifierLeaf))
                     Return New InclusiveDisjunctionAssignmentBranch(left, right)
-                Else
+                ElseIf String.Equals(op, "^=", StringComparison.OrdinalIgnoreCase) Then
                     RequireOperand(left, "a", tc, GetType(IdentifierLeaf))
                     Return New ExclusiveDisjunctionAssignmentBranch(left, right)
+                ElseIf String.Equals(op, "??=", StringComparison.OrdinalIgnoreCase) Then
+                    RequireOperand(left, "a", tc, GetType(IdentifierLeaf))
+                    Return New CoalescenceAssignmentBranch(left, right)
+                Else
+                    RequireOperand(left, "a", tc, GetType(IdentifierLeaf))
+                    Return New ThrowingCoalescenceAssignmentBranch(left, right)
                 End If
             End If
 
@@ -1165,26 +2199,118 @@ Partial Public Module Interpreter
         End Function
 
         ''' <summary>
-        ''' Ternary = LogicalDisjunction [ '?' Ternary ':' Ternary ]
+        ''' Ternary = LogicalImplication [ '?' Ternary ':' Ternary | '!?' Ternary ':' Ternary | '?!' Ternary ':' Ternary ]
         ''' </summary>
         Private Function ParseTernary() As INode
-            _chkstk() : Dim first As INode = ParseLogicalDisjunction()
+            _chkstk() : Dim first As INode = ParseLogicalImplication()
 
             If IsOperator("?") Then
                 Dim tc As Token = curr : _adv()
                 Dim second As INode = ParseTernary()
 
-                If Not IsOperator(":") Then
-                    Throw New IncompleteTernarySyntaxError(curr.Line, curr.Column, ":")
+                If IsOperator(":") Then
+                    _adv()
+                    REM recursing instead of looping makes this right-associative
+                    Dim third As INode = ParseTernary()
+                    Return New ConditionalBranch(second, third, first)
                 End If
-                _adv()
+                Throw New IncompleteTernarySyntaxError(curr.Line, curr.Column, ":")
+            ElseIf IsOperator("gives") Then
+                Dim tc As Token = curr : _adv()
+                Dim second As INode = Without(AddressOf ParseTernary, "elsethrow")
 
-                REM recursing instead of looping makes this right-associative
-                Dim third As INode = ParseTernary()
-                Return New ConditionalBranch(second, third, first)
+                If IsKeyword(KeywordTokenType.C4) Then
+                    _adv()
+                    REM recursing instead of looping makes this right-associative
+                    Dim third As INode = ParseTernary()
+                    Return New ConditionalBranch(second, third, first)
+                ElseIf IsOperator("elsethrow") Then
+                    _adv()
+                    REM recursing instead of looping makes this right-associative
+                    Dim third As INode = ParseTernary()
+                    Return New SecondThrowingConditionalBranch(second, third, first)
+                End If
+                Throw New IncompleteTernarySyntaxError(curr.Line, curr.Column, "else")
+            ElseIf IsOperator("!?") Then
+                Dim tc As Token = curr : _adv()
+                Dim second As INode = ParseTernary()
+
+                If IsOperator(":") Then
+                    _adv()
+                    REM recursing instead of looping makes this right-associative
+                    Dim third As INode = ParseTernary()
+                    Return New FirstThrowingConditionalBranch(second, third, first)
+                End If
+                Throw New IncompleteTernarySyntaxError(curr.Line, curr.Column, ":")
+            ElseIf IsOperator("throws") Then
+                Dim tc As Token = curr : _adv()
+                Dim second As INode = ParseTernary()
+
+                If IsKeyword(KeywordTokenType.C4) Then
+                    _adv()
+                    REM recursing instead of looping makes this right-associative
+                    Dim third As INode = ParseTernary()
+                    Return New FirstThrowingConditionalBranch(second, third, first)
+                End If
+                Throw New IncompleteTernarySyntaxError(curr.Line, curr.Column, "else")
+            ElseIf IsOperator("?!") Then
+                Dim tc As Token = curr : _adv()
+                Dim second As INode = ParseTernary()
+
+                If IsOperator(":") Then
+                    _adv()
+                    REM recursing instead of looping makes this right-associative
+                    Dim third As INode = ParseTernary()
+                    Return New SecondThrowingConditionalBranch(second, third, first)
+                End If
+                Throw New IncompleteTernarySyntaxError(curr.Line, curr.Column, ":")
             End If
 
             Return first
+        End Function
+
+        ''' <summary>
+        ''' LogicalImplication = NullCoalescing { ('+&gt;' | '&lt;!') NullCoalescing }
+        ''' </summary>
+        Private Function ParseLogicalImplication() As INode
+            Dim left As INode = ParseNullCoalescing()
+
+            While IsOperator("+>") OrElse IsOperator("<!")
+                Dim tc As Token = curr : Dim op As String = curr.Unbox.Value
+                _adv()
+                Dim right As INode = ParseNullCoalescing()
+
+                If String.Equals(op, "+>", StringComparison.OrdinalIgnoreCase) Then
+                    left = New ImplicationBranch(left, right)
+                Else
+                    left = New AbjunctionBranch(left, right)
+                End If
+            End While
+
+            Return left
+        End Function
+
+        ''' <summary>
+        ''' NullCoalescing = LogicalDisjunction [ ('??' | '?!?') NullCoalescing ]
+        ''' </summary>
+        Private Function ParseNullCoalescing() As INode
+            _chkstk() : Dim left As INode = ParseLogicalDisjunction()
+
+            If IsOperator("??") OrElse IsOperator("?!?") OrElse IsOperator("elsethrow") Then
+                Dim tc As Token = curr : Dim op As String = curr.Unbox.Value
+                _adv()
+
+                REM recursing instead of looping makes this right-associative
+                Dim right As INode = ParseNullCoalescing()
+
+                If String.Equals(op, "??", StringComparison.OrdinalIgnoreCase) Then
+                    Return New CoalescenceBranch(left, right)
+                Else
+                    Return New ThrowingCoalescenceBranch(left, right)
+                End If
+            End If
+
+            Return left
         End Function
 
         ''' <summary>
@@ -1198,7 +2324,7 @@ Partial Public Module Interpreter
                 _adv()
                 Dim right As INode = ParseLogicalConjunction()
 
-                If op = "||" Then
+                If True Then
                     RequireOperand(left, "a", tc, GetType(IBooleanNode), GetType(IdentifierLeaf))
                     RequireOperand(right, "b", tc, GetType(IBooleanNode), GetType(IdentifierLeaf))
                     left = New LogicalDisjunctionBranch(left, right)
@@ -1219,7 +2345,7 @@ Partial Public Module Interpreter
                 _adv()
                 Dim right As INode = ParseExclusiveDisjunction()
 
-                If op = "&&" Then
+                If True Then
                     RequireOperand(left, "a", tc, GetType(IBooleanNode), GetType(IdentifierLeaf))
                     RequireOperand(right, "b", tc, GetType(IBooleanNode), GetType(IdentifierLeaf))
                     left = New LogicalConjunctionBranch(left, right)
@@ -1240,7 +2366,7 @@ Partial Public Module Interpreter
                 _adv()
                 Dim right As INode = ParseInclusiveDisjunction()
 
-                If op = "^" Then
+                If True Then
                     left = New ExclusiveDisjunctionBranch(left, right)
                 End If
             End While
@@ -1259,7 +2385,7 @@ Partial Public Module Interpreter
                 _adv()
                 Dim right As INode = ParseConjunction()
 
-                If op = "|" Then
+                If True Then
                     left = New InclusiveDisjunctionBranch(left, right)
                 End If
             End While
@@ -1278,7 +2404,7 @@ Partial Public Module Interpreter
                 _adv()
                 Dim right As INode = ParseEquality()
 
-                If op = "&" Then
+                If True Then
                     left = New ConjunctionBranch(left, right)
                 End If
             End While
@@ -1297,7 +2423,7 @@ Partial Public Module Interpreter
                 _adv()
                 Dim right As INode = ParseRelational()
 
-                If op = "==" Then
+                If String.Equals(op, "==", StringComparison.OrdinalIgnoreCase) Then
                     left = New EqualityBranch(left, right)
                 Else
                     left = New InequalityBranch(left, right)
@@ -1308,24 +2434,33 @@ Partial Public Module Interpreter
         End Function
 
         ''' <summary>
-        ''' Relational = Shift { ('&gt;' | '&gt;=' | '&lt;' | '&lt;=') Shift }
+        ''' Relational = Pipelining { ('&gt;' | '&gt;=' | '&lt;' | '&lt;=' | 'is' | '$$' | '@' | '!@') Pipelining }
         ''' </summary>
         Private Function ParseRelational() As INode
-            Dim left As INode = ParseShift()
+            Dim left As INode = ParsePipelining()
 
-            While IsOperator(">") OrElse IsOperator(">=") OrElse IsOperator("<") OrElse IsOperator("<=")
+            While IsOperator(">") OrElse IsOperator(">=") OrElse IsOperator("<") OrElse IsOperator("<=") OrElse IsOperator("is") OrElse IsOperator("$$") OrElse IsOperator("@") OrElse IsOperator("!@")
                 Dim tc As Token = curr : Dim op As String = curr.Unbox.Value
                 _adv()
-                Dim right As INode = ParseShift()
+                Dim right As INode = ParsePipelining()
 
-                If op = ">" Then
+                If String.Equals(op, ">", StringComparison.OrdinalIgnoreCase) Then
                     left = New ExclusiveSuperiorityBranch(left, right)
-                ElseIf op = ">=" Then
+                ElseIf String.Equals(op, ">=", StringComparison.OrdinalIgnoreCase) Then
                     left = New InclusiveSuperiorityBranch(left, right)
-                ElseIf op = "<" Then
+                ElseIf String.Equals(op, "<", StringComparison.OrdinalIgnoreCase) Then
                     left = New ExclusiveInferiorityBranch(left, right)
-                Else
+                ElseIf String.Equals(op, "<=", StringComparison.OrdinalIgnoreCase) Then
                     left = New InclusiveInferiorityBranch(left, right)
+                ElseIf String.Equals(op, "is", StringComparison.OrdinalIgnoreCase) Then
+                    RequireOperand(right, "b", tc, GetType(TypeOfOperatorBranch))
+                    left = New TypeTestingBranch(left, right)
+                ElseIf String.Equals(op, "$$", StringComparison.OrdinalIgnoreCase) Then
+                    left = New StringMatchBranch(left, right)
+                ElseIf String.Equals(op, "@", StringComparison.OrdinalIgnoreCase) Then
+                    left = New MembershipBranch(left, right)
+                Else
+                    left = New NonMembershipBranch(left, right)
                 End If
             End While
 
@@ -1333,20 +2468,41 @@ Partial Public Module Interpreter
         End Function
 
         ''' <summary>
-        ''' Shift = Formative { ('&lt;&lt;' | '&gt;&gt;') Formative }
+        ''' Pipelining = Shift { ('|&gt;') Shift }
+        ''' </summary>
+        Private Function ParsePipelining() As INode
+            Dim left As INode = ParseShift()
+
+            While IsOperator("|>")
+                Dim tc As Token = curr : Dim op As String = curr.Unbox.Value
+                _adv()
+                Dim right As INode = ParseShift()
+
+                If True Then
+                    left = New PipeBranch(left, right)
+                End If
+            End While
+
+            Return left
+        End Function
+
+        ''' <summary>
+        ''' Shift = Formative { ('&lt;&lt;' | '&gt;&gt;' | '&gt;&gt;&gt;') Formative }
         ''' </summary>
         Private Function ParseShift() As INode
             Dim left As INode = ParseFormative()
 
-            While IsOperator("<<") OrElse IsOperator(">>")
+            While IsOperator("<<") OrElse IsOperator(">>") OrElse IsOperator(">>>")
                 Dim tc As Token = curr : Dim op As String = curr.Unbox.Value
                 _adv()
                 Dim right As INode = ParseFormative()
 
-                If op = "<<" Then
+                If String.Equals(op, "<<", StringComparison.OrdinalIgnoreCase) Then
                     left = New LeftShiftBranch(left, right)
-                Else
+                ElseIf String.Equals(op, ">>", StringComparison.OrdinalIgnoreCase) Then
                     left = New RightShiftBranch(left, right)
+                Else
+                    left = New LogicalRightShiftBranch(left, right)
                 End If
             End While
 
@@ -1364,7 +2520,7 @@ Partial Public Module Interpreter
                 _adv()
                 Dim right As INode = ParseAdditive()
 
-                If op = "$" Then
+                If True Then
                     RequireOperand(left, "a", tc, GetType(IdentifierLeaf), GetType(StringLeaf))
                     left = New FormattingBranch(left, right)
                 End If
@@ -1374,20 +2530,24 @@ Partial Public Module Interpreter
         End Function
 
         ''' <summary>
-        ''' Additive = Multiplicative { ('+' | '-') Multiplicative }
+        ''' Additive = Multiplicative { ('+' | '-' | '|u|' | '|\|') Multiplicative }
         ''' </summary>
         Private Function ParseAdditive() As INode
             Dim left As INode = ParseMultiplicative()
 
-            While IsOperator("+") OrElse IsOperator("-")
+            While IsOperator("+") OrElse IsOperator("-") OrElse IsOperator("|u|") OrElse IsOperator("|\|")
                 Dim tc As Token = curr : Dim op As String = curr.Unbox.Value
                 _adv()
                 Dim right As INode = ParseMultiplicative()
 
-                If op = "+" Then
+                If String.Equals(op, "+", StringComparison.OrdinalIgnoreCase) Then
                     left = New AdditionBranch(left, right)
-                Else
+                ElseIf String.Equals(op, "-", StringComparison.OrdinalIgnoreCase) Then
                     left = New SubtractionBranch(left, right)
+                ElseIf String.Equals(op, "|u|", StringComparison.OrdinalIgnoreCase) Then
+                    left = New UnionBranch(left, right)
+                Else
+                    left = New SetDifferenceBranch(left, right)
                 End If
             End While
 
@@ -1395,24 +2555,29 @@ Partial Public Module Interpreter
         End Function
 
         ''' <summary>
-        ''' Multiplicative = Unary { ('*' | '/' | '%') Unary }
+        ''' Multiplicative = Slicing { ('*' | '/' | '%' | '&gt;&lt;' | '|n|') Slicing }
         ''' </summary>
         Private Function ParseMultiplicative() As INode
-            Dim left As INode = ParseUnary()
+            Dim left As INode = ParseSlicing()
 
-            While IsOperator("*") OrElse IsOperator("/") OrElse IsOperator("%")
+            While IsOperator("*") OrElse IsOperator("/") OrElse IsOperator("%") OrElse IsOperator("><") OrElse IsOperator("|n|")
                 Dim tc As Token = curr : Dim op As String = curr.Unbox.Value
                 _adv()
-                Dim right As INode = ParseUnary()
+                Dim right As INode = ParseSlicing()
 
-                If op = "*" Then
+                If String.Equals(op, "*", StringComparison.OrdinalIgnoreCase) Then
                     left = New MultiplicationBranch(left, right)
-                ElseIf op = "/" Then
+                ElseIf String.Equals(op, "/", StringComparison.OrdinalIgnoreCase) Then
                     RequireValue(right, "b", tc, OperandRule.Nonzero, True)
                     left = New DivisionBranch(left, right)
-                Else
+                ElseIf String.Equals(op, "%", StringComparison.OrdinalIgnoreCase) Then
+                    RequireValue(right, "b", tc, OperandRule.Nonzero, True)
+                    left = New RemainderBranch(left, right)
+                ElseIf String.Equals(op, "><", StringComparison.OrdinalIgnoreCase) Then
                     RequireValue(right, "b", tc, OperandRule.Nonzero, True)
                     left = New ModuloBranch(left, right)
+                Else
+                    left = New IntersectionBranch(left, right)
                 End If
             End While
 
@@ -1420,7 +2585,33 @@ Partial Public Module Interpreter
         End Function
 
         ''' <summary>
-        ''' Unary = '+' | '-' | '~' | 'not' Unary | Postfix
+        ''' Slicing = '..' Unary | Unary [ '..' [ Unary ] | 'onwards' ]
+        ''' </summary>
+        ''' <remarks>A missing operand is <see langword="Nothing"/>.</remarks>
+        Private Function ParseSlicing() As INode
+            _chkstk()
+            If IsOperator("..") Then
+                _adv()
+                Return New RangeBranch(Nothing, ParseUnary())
+            End If
+
+            Dim left As INode = ParseUnary()
+
+            If IsOperator("..") Then
+                _adv()
+                Dim right As INode = Nothing
+                If StartsOperand() Then right = ParseUnary()
+                Return New RangeBranch(left, right)
+            ElseIf IsOperator("onwards") Then
+                _adv()
+                Return New RangeBranch(left, Nothing)
+            End If
+
+            Return left
+        End Function
+
+        ''' <summary>
+        ''' Unary = '+' | '-' | '~' | '!' | '++' | '--' | 'sizeof' | 'nameof' | 'some' | 'new' | '^' | '*' | '&amp;' | '&gt;' Unary | Postfix
         ''' </summary>
         Private Function ParseUnary() As INode
             _chkstk()
@@ -1435,12 +2626,50 @@ Partial Public Module Interpreter
             ElseIf IsOperator("~") Then
                 Dim tc As Token = curr : _adv() : Dim opd = ParseUnary()
                 Return New ComplementBranch(opd)
-            ElseIf IsOperator("not") Then
+            ElseIf IsOperator("!") OrElse IsOperator("not") Then
                 Dim tc As Token = curr : _adv() : Dim opd = ParseUnary()
                 Return New LogicalNegationBranch(opd)
+            ElseIf IsOperator("++") OrElse IsOperator("more") Then
+                Dim tc As Token = curr : _adv() : Dim opd = ParseUnary()
+                Return New PrefixIncrementBranch(opd)
+            ElseIf IsOperator("--") OrElse IsOperator("less") Then
+                Dim tc As Token = curr : _adv() : Dim opd = ParseUnary()
+                Return New PrefixDecrementBranch(opd)
+            ElseIf IsOperator("sizeof") Then
+                Dim tc As Token = curr : _adv() : Dim opd = ParseUnary()
+                Return New SizeOfBranch(opd)
+            ElseIf IsOperator("nameof") Then
+                Dim tc As Token = curr : _adv() : Dim opd = ParseUnary()
+                Return New NameOfOperatorBranch(opd)
+            ElseIf IsOperator("some") Then
+                Dim tc As Token = curr : _adv() : Dim opd = ParseUnary()
+                Return New TypeOfOperatorBranch(opd)
+            ElseIf IsOperator("new") Then
+                Dim tc As Token = curr : _adv() : Dim opd = ParseUnary()
+                RequireOperand(opd, "a", tc, GetType(InvocationBranch))
+                Return New InstantiationBranch(opd)
+            ElseIf IsOperator("^") Then
+                Dim tc As Token = curr : _adv() : Dim opd = ParseUnary()
+                Return New FromEndBranch(opd)
+            ElseIf IsOperator("*") OrElse IsOperator("at") Then
+                Dim tc As Token = curr : _adv() : Dim opd = ParseUnary()
+                Return New IndirectionBranch(opd)
+            ElseIf IsOperator("&") OrElse IsOperator("whence") Then
+                Dim tc As Token = curr : _adv() : Dim opd = ParseUnary()
+                Return New AddressOfOperatorBranch(opd)
+            ElseIf IsOperator(">") OrElse IsOperator("distinct") Then
+                Dim tc As Token = curr : _adv() : Dim opd = ParseUnary()
+                Return New DistinctBranch(opd)
             End If
 
             Return ParsePostfix()
+        End Function
+
+        ''' <summary>
+        ''' Whether the current token can begin an operand.
+        ''' </summary>
+        Private Function StartsOperand() As Boolean
+            Return IsLeafToken() OrElse curr.Type = TokenType.LeftParen OrElse curr.Type = TokenType.LeftBracket OrElse curr.Type = TokenType.LeftBrace OrElse IsOperator("#[") OrElse IsOperator("+") OrElse IsOperator("-") OrElse IsOperator("~") OrElse IsOperator("!") OrElse IsOperator("not") OrElse IsOperator("++") OrElse IsOperator("more") OrElse IsOperator("--") OrElse IsOperator("less") OrElse IsOperator("sizeof") OrElse IsOperator("nameof") OrElse IsOperator("some") OrElse IsOperator("new") OrElse IsOperator("^") OrElse IsOperator("*") OrElse IsOperator("at") OrElse IsOperator("&") OrElse IsOperator("whence") OrElse IsOperator(">") OrElse IsOperator("distinct")
         End Function
 
         ''' <summary>
@@ -1448,6 +2677,7 @@ Partial Public Module Interpreter
         ''' </summary>
         Private Function ParseParenItems(ByRef tc As Token) As List(Of INode)
             tc = curr : _adv()
+            Dim saved = LiftSuppression()
             Dim items As New List(Of INode)
             If Not (curr.Type = TokenType.RightParen) Then
                 Do
@@ -1465,6 +2695,7 @@ Partial Public Module Interpreter
             If Not (curr.Type = TokenType.RightParen) Then
                 Throw New IncompleteBracketSyntaxError(curr.Line, curr.Column, New String() {")"})
             End If
+            RestoreSuppression(saved)
             _adv()
             Return items
         End Function
@@ -1474,6 +2705,7 @@ Partial Public Module Interpreter
         ''' </summary>
         Private Function ParseSquareItems(ByRef tc As Token) As List(Of INode)
             tc = curr : _adv()
+            Dim saved = LiftSuppression()
             Dim items As New List(Of INode)
             If Not (curr.Type = TokenType.RightBracket) Then
                 Do
@@ -1491,6 +2723,7 @@ Partial Public Module Interpreter
             If Not (curr.Type = TokenType.RightBracket) Then
                 Throw New IncompleteBracketSyntaxError(curr.Line, curr.Column, New String() {"]"})
             End If
+            RestoreSuppression(saved)
             _adv()
             Return items
         End Function
@@ -1500,6 +2733,7 @@ Partial Public Module Interpreter
         ''' </summary>
         Private Function ParseBraceItems(ByRef tc As Token) As List(Of INode)
             tc = curr : _adv()
+            Dim saved = LiftSuppression()
             Dim items As New List(Of INode)
             If Not (curr.Type = TokenType.RightBrace) Then
                 Do
@@ -1517,6 +2751,7 @@ Partial Public Module Interpreter
             If Not (curr.Type = TokenType.RightBrace) Then
                 Throw New IncompleteBracketSyntaxError(curr.Line, curr.Column, New String() {"}"})
             End If
+            RestoreSuppression(saved)
             _adv()
             Return items
         End Function
@@ -1526,6 +2761,7 @@ Partial Public Module Interpreter
         ''' </summary>
         Private Function ParseHashSquareItems(ByRef tc As Token) As List(Of INode)
             tc = curr : _adv()
+            Dim saved = LiftSuppression()
             Dim items As New List(Of INode)
             If Not (IsOperator("]#")) Then
                 Do
@@ -1543,12 +2779,13 @@ Partial Public Module Interpreter
             If Not (IsOperator("]#")) Then
                 Throw New IncompleteBracketSyntaxError(curr.Line, curr.Column, New String() {"]#"})
             End If
+            RestoreSuppression(saved)
             _adv()
             Return items
         End Function
 
         ''' <summary>
-        ''' Postfix = Primary { '(' Items ')' | '[' Items ']' | '#[' Items ']#' }
+        ''' Postfix = Primary { '(' Items ')' | '[' Items ']' | '#[' Items ']#' | '++' | '--' | '!' | '.' Name | '?.' Name | ''s' Name }
         ''' </summary>
         Private Function ParsePostfix() As INode
             Dim node As INode = ParsePrimary()
@@ -1574,6 +2811,24 @@ Partial Public Module Interpreter
                     Else
                         Throw New Exception("'#[' ... ']#' cannot hold " & items.Count & " expression(s) here (line " & tc.Line & ", column " & tc.Column & ").")
                     End If
+                ElseIf IsOperator("++") Then
+                    Dim tc As Token = curr : _adv()
+                    node = New PostfixIncrementBranch(node)
+                ElseIf IsOperator("--") Then
+                    Dim tc As Token = curr : _adv()
+                    node = New PostfixDecrementBranch(node)
+                ElseIf IsOperator("!") Then
+                    Dim tc As Token = curr : _adv()
+                    node = New NullForgivenessBranch(node)
+                ElseIf IsOperator(".") Then
+                    Dim tc As Token = curr : _adv()
+                    node = New MemberAccessBranch(node, ParseMemberName())
+                ElseIf IsOperator("?.") Then
+                    Dim tc As Token = curr : _adv()
+                    node = New ConditionalMemberAccessBranch(node, ParseMemberName())
+                ElseIf IsOperator("'s") Then
+                    Dim tc As Token = curr : _adv()
+                    node = New AttributeAccessBranch(node, ParseMemberName())
                 Else
                     Exit Do
                 End If
@@ -1583,9 +2838,13 @@ Partial Public Module Interpreter
         End Function
 
         ''' <summary>
-        ''' Primary = '(' Items ')' | '[' Items ']' | '{' Items '}' | Leaf
+        ''' Primary = '(' Items ')' | '[' Items ']' | '{' Items '}' | '#[' Items ']#' | Leaf
         ''' </summary>
         Private Function ParsePrimary() As INode
+            REM hand-written forms: query, switch expression, anonymous function (Expressions.vb)
+            Dim special As INode = TryParseSpecialPrimary()
+            If special IsNot Nothing Then Return special
+
             If curr.Type = TokenType.LeftParen Then
                 Dim tc As Token
                 Dim items As List(Of INode) = ParseParenItems(tc)
@@ -1622,13 +2881,20 @@ Partial Public Module Interpreter
                 End If
             End If
 
+            If IsOperator("#[") Then
+                Dim tc As Token
+                Dim items As List(Of INode) = ParseHashSquareItems(tc)
+                If items IsNot Nothing Then
+                    If items.Count >= 2 AndAlso items.Count <= 2 Then
+                        Return New MappingBranch(items)
+                    Else
+                        Throw New Exception("'#[' ... ']#' cannot hold " & items.Count & " expression(s) here (line " & tc.Line & ", column " & tc.Column & ").")
+                    End If
+                End If
+            End If
+
             REM literals and identifiers
-            If curr.Type = TokenType.NumeralLiteral _
-                OrElse curr.Type = TokenType.FloatLiteral _
-                OrElse curr.Type = TokenType.StringLiteral _
-                OrElse curr.Type = TokenType.CharacterLiteral _
-                OrElse curr.Type = TokenType.Identifier _
-                OrElse curr.Type = TokenType.Keyword AndAlso curr.Unbox.Key < -99 Then
+            If IsLeafToken() Then
                 Dim leaf As Leaf = curr
                 _adv()
                 Return leaf

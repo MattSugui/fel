@@ -63,6 +63,27 @@ write-host "Cr i. MMXXVI p. A. I. pr. M. S. CC-BY-SA-NC"
 
 # ------------------------------------------------------------------ helpers
 
+# VB.NET reserved keywords; none of these can be used as a bare enum member name.
+# Comparison with -contains is case-insensitive, like VB itself. Extend as needed.
+$vbReserved = @(
+    'AddHandler','AddressOf','Alias','And','AndAlso','As','Boolean','ByRef','Byte','ByVal'
+    'Call','Case','Catch','CBool','CByte','CChar','CDate','CDbl','CDec','Char'
+    'CInt','Class','CLng','CObj','Const','Continue','CSByte','CShort','CSng','CStr'
+    'CType','CUInt','CULng','CUShort','Date','Decimal','Declare','Default','Delegate','Dim'
+    'DirectCast','Do','Double','Each','Else','ElseIf','End','EndIf','Enum','Erase'
+    'Error','Event','Exit','False','Finally','For','Friend','Function','Get','GetType'
+    'GetXMLNamespace','Global','GoSub','GoTo','Handles','If','Implements','Imports','In','Inherits'
+    'Integer','Interface','Is','IsNot','Let','Lib','Like','Long','Loop','Me'
+    'Mod','Module','MustInherit','MustOverride','MyBase','MyClass','NameOf','Namespace','Narrowing','New'
+    'Next','Not','Nothing','NotInheritable','NotOverridable','Object','Of','On','Operator','Option'
+    'Optional','Or','OrElse','Out','Overloads','Overridable','Overrides','ParamArray','Partial','Private'
+    'Property','Protected','Public','RaiseEvent','ReadOnly','ReDim','REM','RemoveHandler','Resume','Return'
+    'SByte','Select','Set','Shadows','Shared','Short','Single','Static','Step','Stop'
+    'String','Structure','Sub','SyncLock','Then','Throw','To','True','Try','TryCast'
+    'TypeOf','UInteger','ULong','UShort','Using','Variant','Wend','When','Widening','With'
+    'WithEvents','WriteOnly','Xor'
+)
+
 function Fail([string]$Message, [int]$Line = 0) {
     $loc = if ($Line -gt 0) { "$InputFile($Line)" } else { "$InputFile" }
     Write-Host "$loc : error BH0001: $Message"
@@ -273,7 +294,7 @@ foreach ($k in 1..$highest) {
         Fail "Level $k mixes ternary and binary operators."
     }
     if (@($atLevel | Where-Object { $_.Kind -eq 'range' }).Count -gt 0 -and $atLevel.Count -ne 1) {
-        Fail "Level $k: a range operator must be alone on its level."
+        Fail "Level ${k}: a range operator must be alone on its level."
     }
 }
 
@@ -359,6 +380,13 @@ foreach ($bk in $brackets.Values) {
     }
 }
 
+# branch names become enum members, so they must not be VB reserved words
+$named = @($ops.ToArray()) + @($uses.ToArray() | Where-Object { -not $_.Transparent })
+foreach ($d in $named) {
+    if ($vbReserved -contains $d.Name) {
+        Fail "Branch name '$($d.Name)' is a VB reserved word; choose another name." $d.Line
+    }
+}
 
 # ------------------------------------------------------------------ generation helpers
 
