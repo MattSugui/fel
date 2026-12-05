@@ -1,0 +1,58 @@
+instruction format
+0 1 2 3 4 5 6 7 8 9 A B C D E F 0 1 2 3 4 5 6 7 8 9 A B C D E F
+A A A A A A A A M M M M M M M M M L L L L L L L L L L L L f f f
+A - instruction
+M - mode
+L - operand length
+f - reserved flags
+
+
+all commands		00000
+		
+push/pop			00000,00001		00,01
+noop				00010			02
+store				00011			03
+additive			00100,00101		04,05
+multiplicative		00110,00111		06,07
+cmp		(in)equal	01000,01001		08,09
+cmp		great/less	01010,01011		0A,0B
+cmp		g/l e.		01100,01101		0C,0D
+jmp		true/false	01110,01111		0E,0F
+
+and/or				10100,10101		14,15
+lsh/rsh				10110,10111		16,17
+cnc/mod				10000,10001		18,19
+gosub/ret			11000,11001		1A,1B
+in/out				11100,11101		1C,1D
+goto/break			11110,11111		1E,1F
+
+all modes			000
+
+a	accumulator		000
+s	stack			001
+x	x register		010
+y	y register		011
+m	memory location	100
+i	immediate		101
+	illegal			110,111
+
+complete permutations: 512 (216 usable)
+
+all lengths
+
+b	8	0000
+h	16	0001
+w	32	0010
+d	64	0011
+q	128 0100
+hp	16	0101
+sp	32	0110
+dp	64	0111
+mp	64	1000
+
+complete permutations: 512
+
+largest int type: 128
+
+HH HH HH HH HH HH HH HH HH HH HH HH HH HH HH HH
+A  AX    EAX         RAX                     

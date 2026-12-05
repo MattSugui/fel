@@ -1,0 +1,46 @@
+﻿<#@ template debug="false" hostspecific="true" language="C#" #>
+<#@ assembly name="System.Core" #>
+<#@ assembly name="EnvDTE" #>
+<#@ import namespace="System.Linq" #>
+<#@ import namespace="System.Text" #>
+<#@ import namespace="System.Collections.Generic" #>
+<#@ import namespace="System.IO" #>
+<#@ output extension=".cs" #>
+<#
+    EnvDTE.DTE env = (EnvDTE.DTE) ((IServiceProvider) this.Host).GetService(typeof(EnvDTE.DTE));
+    string[] file = File.ReadAllLines(Path.Combine(env.ActiveDocument.Path,"Opcodes.txt").ToString());
+
+    /* Permitted variables in operation string
+        * l/m/n = a location in memory
+        * p/q/r = the stack (p = first pop, q = second pop, r = push)
+        * a/b/c/d = a register
+        */
+
+    for (int i = 0; i < file.Length; i++)
+    {
+        string[] args = file[i].Split('`');
+
+        byte opcode = byte.Parse(args[0]);
+        string operation = args[1].Trim().ToLowerInvariant();
+    }
+#>
+namespace Fonder.MurasakiUsagi.LilianBunnie;
+
+public partial class Machine
+{
+    /// <summary>
+    /// The instruction type.
+    /// </summary>
+    public delegate void Instruction();
+    
+    /// <summary>
+    /// The table of instructions.
+    /// </summary>
+    public static class Instructions
+    {
+        
+<#
+        ;
+#>
+    }
+}

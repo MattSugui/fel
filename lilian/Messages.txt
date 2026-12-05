@@ -1,0 +1,22 @@
+﻿0`DefaultInfo`We're chill.
+2`GenericError`Undefined internal error. Get a programmer!
+2`OperandLengthError`Invalid operand length '{0}'.
+2`StackOverflowError`Stack has overflowed.
+2`StackUnderflowError`There are too few items on the stack to pop, or the items are too small.
+2`CodeOverflowError`Any new instructions past this point exceed their designated space.
+2`NotImplementedError`'{0}' is not yet implemented. Come back later!
+2`VoidError`The current session fell out of the world.
+2`InvalidMnemonicError`'{0}' is an invalid mnemonic.
+2`InvalidMnemonicModeError`'{0}' is an invalid addressing mode.
+2`InvalidIntSuffixSyntaxError`Invalid integer literal type suffix '{0}'.
+2`InvalidIntegerSyntaxError`'{0}' is way too wide to be able to be turned into any of the integral types.
+2`InvalidMnemonicLengthError`'{0}' is an invalid destination type length.
+2`PotentialIntegerOverflowError`This operation results in a 32-byte integer, which is too wide for this architecture! Narrow down one of the operands!
+2`InvalidMemoryLocationError`'[{0}]' is an invalid memory address.
+2`WowMemoryLocationError`'[{0}]' exceeds the current memory space and can make the session fall into the void.
+2`InvalidBufferSizeError`Invalid buffer size '{0}'.
+2`CannotBeUntypedOpcodeError`The {0} instruction must have an addressing mode.
+2`FileNotFoundError`File or executable '{0}' does not exist.
+2`DivisionByZeroError`This division operation attempted to divide by zero. Next time, try jumping off the Sears Tower!
+2`InvalidIntPrefixSyntaxError`Invalid integer literal type prefix '{0}'.
+2`OctalSyntaxError`The numeral '{0}' is in octal, and shouldn't have the digits 8 or 9.

@@ -1,0 +1,724 @@
+<#
+.SYNOPSIS
+    Generates BranchHierarchy.vb from BranchHierarchy.s.txt (replaces BranchHierarchy.tt).
+
+.DESCRIPTION
+    One declaration per line; '#' at the start of a line is a comment.
+
+      grp <level> make <group_name>
+      op  <symbol> give <unary|binary|ternary> <group> <branch_name> [righty] [@a[Type,...]] [@b[...]] [@c[...]]
+      brk <name> make <open>`<close> [try] [at:<group>]
+      use <bracket> give <postfix|primary> <branch_name> <shape> [lvalue] [transparent] [@a[Type,...]]
+
+    Operators
+      - Level 0 holds the prefix unary operators; every other level 1..N needs a group and operators.
+      - A ternary's two symbols are separated by a backtick:  op ?`: give ternary ternary conditional
+      - Operands are named in source order: a, b, c. For a ternary, a is the condition.
+      - 'righty' makes the level right-associative (all operators in a level must agree).
+      - '@a[IdentifierLeaf,ILvalue]' requires operand a to be one of the listed node types.
+
+    Brackets
+      - 'brk' declares a bracket pair once; 'use' adds the forms it can take.
+      - postfix = follows an operand (invocation, indexer).  primary = where an operand is expected
+        (grouping, tuple, collection). Within one position the item count picks the form.
+      - shapes: none (0 items), one (1), list (0+), list1 (1+), list2 (2+). Forms of one bracket and
+        position may not accept the same count.
+      - 'transparent' (primary + one) returns the inner node and generates no class.
+      - 'try' backtracks when the closer is missing; 'at:<group>' parses items at that group's level.
+        An opener that is also an operator (e.g. '<') needs both.
+
+    Errors are printed in MSBuild canonical format so they show up in the VS Error List.
+#>
+[CmdletBinding()]
+param(
+    [string]$InputFile  = (Join-Path $PSScriptRoot 'BranchHierarchy.s.txt'),
+    [string]$OutputFile = (Join-Path $PSScriptRoot 'BranchHierarchy.vb')
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+# ------------------------------------------------------------------ helpers
+
+function Fail([string]$Message, [int]$Line = 0) {
+    $loc = if ($Line -gt 0) { "$InputFile($Line)" } else { "$InputFile" }
+    Write-Host "$loc : error BH0001: $Message"
+    exit 1
+}
+
+function ConvertTo-Pascal([string]$s) {
+    -join ($s -split '_' | Where-Object { $_ } | ForEach-Object { $_.Substring(0, 1).ToUpper() + $_.Substring(1) })
+}
+
+function Esc([string]$s) { $s.Replace('&', '&amp;').Replace('<', '&lt;').Replace('>', '&gt;') }
+
+function Article([string]$name) { if ('AEIOU'.Contains($name.Substring(0, 1))) { 'An' } else { 'A' } }
+
+function Get-Formal([string]$name) { ([regex]::Replace($name, '([a-z])([A-Z])', '$1 $2')).ToLower() }
+
+# bracket symbols that already have a dedicated token type (never go in the Operators dictionary)
+$coreTok = @{ '(' = 'LeftParen'; ')' = 'RightParen'; '[' = 'LeftBracket'; ']' = 'RightBracket'; '{' = 'LeftBrace'; '}' = 'RightBrace' }
+
+# item-count range accepted by each shape
+$range = @{
+    none  = @(0, 0)
+    one   = @(1, 1)
+    list  = @(0, [int]::MaxValue)
+    list1 = @(1, [int]::MaxValue)
+    list2 = @(2, [int]::MaxValue)
+}
+
+# VB condition that tests for a bracket symbol at the current token
+function Test-Sym([string]$sym) {
+    if ($coreTok.ContainsKey($sym)) { "curr.Type = TokenType.$($coreTok[$sym])" } else { "IsOperator(""$sym"")" }
+}
+
+# ------------------------------------------------------------------ parse
+
+if (-not (Test-Path -LiteralPath $InputFile)) { Fail "Input file not found." }
+
+$groupName  = @{}   # level (int)  -> snake_case group name
+$groupLevel = @{}   # group name   -> level (int)
+$ops        = New-Object System.Collections.Generic.List[object]
+$brackets   = [ordered]@{}                                    # bracket name -> declaration
+$uses       = New-Object System.Collections.Generic.List[object]
+$arityOf    = @{ unary = 1; binary = 2; ternary = 3 }
+$sidesOf    = @{ 1 = @('a'); 2 = @('a', 'b'); 3 = @('a', 'b', 'c') }
+
+$n = 0
+foreach ($raw in [System.IO.File]::ReadAllLines($InputFile)) {
+    $n++
+    $line = $raw.Trim()
+    if ($line -eq '' -or $line.StartsWith('#')) { continue }
+    $t = @($line -split '\s+')
+
+    if ($t[0] -eq 'grp') {
+        if ($t.Count -ne 4 -or $t[2] -ne 'make' -or $t[1] -notmatch '^\d+$') {
+            Fail 'Expected: grp <level> make <group_name>' $n
+        }
+        $lvl = [int]$t[1]
+        if ($groupName.ContainsKey($lvl))     { Fail "Level $lvl is declared twice." $n }
+        if ($groupLevel.ContainsKey($t[3]))   { Fail "Group '$($t[3])' is declared twice." $n }
+        $groupName[$lvl]     = $t[3]
+        $groupLevel[$t[3]]   = $lvl
+    }
+    elseif ($t[0] -eq 'brk') {
+        if ($t.Count -lt 4 -or $t[2] -ne 'make') { Fail 'Expected: brk <name> make <open>`<close> [try] [at:<group>]' $n }
+        $syms = @($t[3].Split([char]96))
+        if ($syms.Count -ne 2 -or ($syms | Where-Object { $_ -eq '' })) {
+            Fail 'A bracket needs two symbols separated by a backtick.' $n
+        }
+        if ($brackets.Contains($t[1])) { Fail "Bracket '$($t[1])' is declared twice." $n }
+        $spec = $false; $at = $null
+        if ($t.Count -gt 4) {
+            foreach ($f in $t[4..($t.Count - 1)]) {
+                if ($f -eq 'try') { $spec = $true }
+                elseif ($f -match '^at:(\w+)$') { $at = $Matches[1] }
+                else { Fail "Unrecognised flag '$f'." $n }
+            }
+        }
+        $brackets[$t[1]] = [pscustomobject]@{
+            Key = $t[1]; Fn = ConvertTo-Pascal $t[1]; Symbols = $syms; Speculative = $spec; At = $at; Line = $n
+        }
+    }
+    elseif ($t[0] -eq 'use') {
+        if ($t.Count -lt 6 -or $t[2] -ne 'give') {
+            Fail 'Expected: use <bracket> give <postfix|primary> <branch_name> <shape> [lvalue] [transparent] [@a[Type,...]]' $n
+        }
+        if ($t[3] -notin 'postfix', 'primary') { Fail "Unknown position '$($t[3])'." $n }
+        if (-not $range.ContainsKey($t[5]))    { Fail "Unknown shape '$($t[5])'." $n }
+        $lvalue = $false; $transparent = $false; $cons = @{}
+        if ($t.Count -gt 6) {
+            foreach ($f in $t[6..($t.Count - 1)]) {
+                if     ($f -eq 'lvalue')      { $lvalue = $true }
+                elseif ($f -eq 'transparent') { $transparent = $true }
+                elseif ($f -match '^@a\[(.+)\]$') { $cons['a'] = @($Matches[1].Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+                else { Fail "Unrecognised flag '$f'." $n }
+            }
+        }
+        $uses.Add([pscustomobject]@{
+            Bracket = $t[1]; Position = $t[3]; Name = ConvertTo-Pascal $t[4]; Shape = $t[5]
+            Lvalue = $lvalue; Transparent = $transparent; Cons = $cons; Line = $n
+        })
+    }
+    elseif ($t[0] -eq 'op') {
+        if ($t.Count -lt 6 -or $t[2] -ne 'give') {
+            Fail 'Expected: op <symbol> give <unary|binary|ternary> <group> <name> [righty] [@a[Type,...]]' $n
+        }
+        $arity = $arityOf[$t[3]]
+        if (-not $arity) { Fail "Unknown operator kind '$($t[3])'." $n }
+
+        $syms = @($t[1].Split([char]96))      # backtick separates a ternary's two symbols
+        $want = if ($arity -eq 3) { 2 } else { 1 }
+        if ($syms.Count -ne $want -or ($syms | Where-Object { $_ -eq '' })) {
+            Fail "A $($t[3]) operator needs $want symbol(s); got '$($t[1])'." $n
+        }
+
+        $righty = $false
+        $cons   = @{}
+        if ($t.Count -gt 6) {
+            foreach ($f in $t[6..($t.Count - 1)]) {
+                if ($f -eq 'righty') { $righty = $true }
+                elseif ($f -match '^@([abc])\[(.+)\]$') {
+                    $side = $Matches[1]
+                    if ($sidesOf[$arity] -notcontains $side) { Fail "Operand '$side' does not exist on a $($t[3]) operator." $n }
+                    $cons[$side] = @($Matches[2].Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+                }
+                else { Fail "Unrecognised flag '$f'." $n }
+            }
+        }
+
+        $ops.Add([pscustomobject]@{
+            Name    = ConvertTo-Pascal $t[5]
+            Symbols = $syms
+            Arity   = $arity
+            Group   = $t[4]
+            Level   = -1
+            Righty  = $righty
+            Cons    = $cons
+            Line    = $n
+        })
+    }
+    else { Fail "Unknown directive '$($t[0])'." $n }
+}
+
+# ------------------------------------------------------------------ validate
+
+$seen = @{}
+foreach ($o in $ops) {
+    if (-not $groupLevel.ContainsKey($o.Group)) { Fail "Unknown group '$($o.Group)'." $o.Line }
+    $o.Level = $groupLevel[$o.Group]
+    if ($seen.ContainsKey($o.Name)) { Fail "Branch name '$($o.Name)' is used twice." $o.Line }
+    $seen[$o.Name] = $true
+    if ($o.Arity -eq 1 -and $o.Level -ne 0) { Fail "Unary operator '$($o.Name)' must be in the level-0 group." $o.Line }
+    if ($o.Arity -ne 1 -and $o.Level -eq 0) { Fail "Level 0 is for prefix unary operators only ('$($o.Name)')." $o.Line }
+}
+if ($ops.Count -eq 0) { Fail 'No operators declared.' }
+
+$highest = ($ops | Measure-Object -Property Level -Maximum).Maximum
+foreach ($k in 0..$highest) {
+    if (-not $groupName.ContainsKey($k)) { Fail "Level $k has no 'grp' declaration." }
+    if (-not ($ops | Where-Object { $_.Level -eq $k })) { Fail "Level $k ('$($groupName[$k])') has no operators." }
+}
+foreach ($k in 1..$highest) {
+    $atLevel = @($ops | Where-Object { $_.Level -eq $k })
+    if (@($atLevel | Where-Object { $_.Righty }).Count -notin 0, $atLevel.Count) {
+        Fail "Level $k mixes left- and right-associative operators."
+    }
+    if (@($atLevel | Where-Object { $_.Arity -eq 3 }).Count -notin 0, $atLevel.Count) {
+        Fail "Level $k mixes ternary and binary operators."
+    }
+}
+
+# every symbol that already means an operator
+$opSyms = @{}
+foreach ($o in $ops) { foreach ($s in $o.Symbols) { $opSyms[$s] = $true } }
+
+function Get-Uses($bk, [string]$pos) { @($uses | Where-Object { $_.Bracket -eq $bk.Key -and $_.Position -eq $pos }) }
+
+foreach ($bk in $brackets.Values) {
+    if (@($uses | Where-Object { $_.Bracket -eq $bk.Key }).Count -eq 0) { Fail "Bracket '$($bk.Key)' has no 'use' lines." $bk.Line }
+    if ($bk.At -and -not $groupLevel.ContainsKey($bk.At)) { Fail "Unknown group '$($bk.At)'." $bk.Line }
+    if ($bk.At -and $groupLevel[$bk.At] -lt 1) { Fail "Group '$($bk.At)' cannot be used for 'at:' (level 0 is the unary level)." $bk.Line }
+    if (@(Get-Uses $bk 'postfix').Count -gt 0 -and $opSyms.ContainsKey($bk.Symbols[0]) -and -not ($bk.Speculative -and $bk.At)) {
+        Fail "Opener '$($bk.Symbols[0])' of '$($bk.Key)' is also an operator; it needs both 'try' and 'at:<group>'." $bk.Line
+    }
+}
+
+foreach ($u in $uses) {
+    if (-not $brackets.Contains($u.Bracket)) { Fail "Unknown bracket '$($u.Bracket)'." $u.Line }
+    if ($seen.ContainsKey($u.Name)) { Fail "Branch name '$($u.Name)' is used twice." $u.Line }
+    $seen[$u.Name] = $true
+    if ($u.Transparent -and ($u.Position -ne 'primary' -or $u.Shape -ne 'one')) { Fail "'transparent' only applies to a primary 'one' form." $u.Line }
+    if ($u.Cons.Count -gt 0 -and $u.Position -ne 'postfix') { Fail "'@a[...]' only applies to postfix forms." $u.Line }
+    if ($u.Lvalue -and $u.Transparent) { Fail "'lvalue' has no meaning on a transparent form." $u.Line }
+}
+
+# no two forms of one bracket and position may accept the same item count
+$all = $uses.ToArray()   # (@($list) throws "Argument types do not match" on some PowerShell builds)
+for ($x = 0; $x -lt $all.Count; $x++) {
+    for ($y = $x + 1; $y -lt $all.Count; $y++) {
+        $p = $all[$x]; $q = $all[$y]
+        if ($p.Bracket -ne $q.Bracket -or $p.Position -ne $q.Position) { continue }
+        $ra = $range[$p.Shape]; $rb = $range[$q.Shape]
+        if ($ra[0] -le $rb[1] -and $rb[0] -le $ra[1]) {
+            Fail "'$($p.Name)' and '$($q.Name)' accept the same item count on '$($p.Bracket)' ($($q.Position))." $q.Line
+        }
+    }
+}
+
+# non-core bracket symbols need an enum member and a dictionary entry so the lexer can see them
+$extra = New-Object System.Collections.Generic.List[object]
+$known = @{}
+foreach ($k in $opSyms.Keys) { $known[$k] = $true }
+foreach ($bk in $brackets.Values) {
+    foreach ($x in 0, 1) {
+        $sym = $bk.Symbols[$x]
+        if ($coreTok.ContainsKey($sym) -or $known.ContainsKey($sym)) { continue }
+        $known[$sym] = $true
+        $extra.Add([pscustomobject]@{ Sym = $sym; Name = $bk.Fn + @('Open', 'Close')[$x] })
+    }
+}
+
+# ------------------------------------------------------------------ generation helpers
+
+$sb = New-Object System.Text.StringBuilder
+function W([string]$s = '') { [void]$sb.AppendLine($s) }
+
+function Fn([int]$k)  { 'Parse' + (ConvertTo-Pascal $groupName[$k]) }   # ParseAdditive
+function Gn([int]$k)  { ConvertTo-Pascal $groupName[$k] }               # Additive
+
+function Get-Check($o, [string]$side, [string]$var, [string]$tok) {
+    if (-not $o.Cons.ContainsKey($side)) { return $null }
+    $types = ($o.Cons[$side] | ForEach-Object { "GetType($_)" }) -join ', '
+    "RequireOperand($var, ""$side"", $tok, $types)"
+}
+
+function Get-Chain($s) { (@($s) | ForEach-Object { "IsOperator(""$($_.Symbols[0])"")" }) -join ' OrElse ' }
+function Get-Desc($s)  { Esc ((@($s) | ForEach-Object { "'$($_.Symbols[0])'" }) -join ' | ') }
+
+# If/ElseIf/Else ladder over the matched operator symbol (binary levels)
+function Emit-Dispatch($s, [string]$assign, [int]$indent) {
+    $pad = ' ' * $indent
+    $s = @($s); $count = $s.Count; $i = 0
+    foreach ($o in $s) {
+        $i++
+        $sym = $o.Symbols[0]
+        if     ($i -eq 1)      { W "${pad}If op = ""$sym"" Then" }
+        elseif ($i -eq $count) { W "${pad}Else" }
+        else                   { W "${pad}ElseIf op = ""$sym"" Then" }
+        foreach ($pair in @(@('a', 'left'), @('b', 'right'))) {
+            $c = Get-Check $o $pair[0] $pair[1] 'tc'
+            if ($c) { W "$pad    $c" }
+        }
+        W "$pad    $assign New $($o.Name)Branch(left, right)"
+    }
+    W "${pad}End If"
+}
+
+# one helper per bracket: consumes  open [ item { ',' item } ] close  and returns the items
+function Emit-BracketHelper($bk) {
+    $close = Test-Sym $bk.Symbols[1]
+    $arg   = if ($bk.At) { Fn $groupLevel[$bk.At] } else { 'ParseExpression' }
+    W
+    W "        ''' <summary>"
+    W "        ''' Consumes $(Esc $bk.Symbols[0]) [ Item { ',' Item } ] $(Esc $bk.Symbols[1])$(if ($bk.Speculative) { '; rewinds and returns Nothing if the closer is missing' })."
+    W "        ''' </summary>"
+    W "        Private Function Parse$($bk.Fn)Items(ByRef tc As Token) As List(Of INode)"
+    if ($bk.Speculative) { W '            Dim mark = Mark()' }
+    W '            tc = curr : _adv()'
+    W '            Dim items As New List(Of INode)'
+    W "            If Not ($close) Then"
+    W '                Do'
+    W "                    items.Add($arg())"
+    W '                    If curr.Type <> TokenType.Comma Then Exit Do'
+    W '                    _adv()'
+    W '                Loop'
+    W '            End If'
+    W "            If Not ($close) Then"
+    if ($bk.Speculative) {
+        W '                Reset(mark)'
+        W '                Return Nothing'
+    } else {
+        W "                Throw New IncompleteBracketSyntaxError(curr.Line, curr.Column, New String() {""$($bk.Symbols[1])""})"
+    }
+    W '            End If'
+    W '            _adv()'
+    W '            Return items'
+    W '        End Function'
+}
+
+# dispatch on the item count among the forms of one bracket in one position
+function Emit-ByCount($bk, $us, [string]$position, [int]$indent) {
+    $pad = ' ' * $indent; $i = 0
+    $us = @($us)
+
+    # a single form that accepts every count needs no dispatch at all
+    if ($us.Count -eq 1 -and $range[$us[0].Shape][0] -eq 0 -and $range[$us[0].Shape][1] -eq [int]::MaxValue) {
+        $u = $us[0]
+        if ($position -eq 'postfix') {
+            $c = Get-Check $u 'a' 'node' 'tc'
+            if ($c) { W "$pad$c" }
+            W "${pad}node = New $($u.Name)Branch(node, items)"
+        }
+        else { W "${pad}Return New $($u.Name)Branch(items)" }
+        return
+    }
+
+    foreach ($u in ($us | Sort-Object { $range[$_.Shape][0] })) {
+        $i++
+        $r = $range[$u.Shape]; $cond = @()
+        if ($r[0] -gt 0) { $cond += "items.Count >= $($r[0])" }
+        if ($r[1] -lt [int]::MaxValue) { $cond += "items.Count <= $($r[1])" }
+        $test = if ($cond.Count -gt 0) { $cond -join ' AndAlso ' } else { 'True' }
+        W "$pad$(if ($i -eq 1) { 'If' } else { 'ElseIf' }) $test Then"
+        if ($position -eq 'postfix') {
+            $c = Get-Check $u 'a' 'node' 'tc'
+            if ($c) { W "$pad    $c" }
+            W "$pad    node = New $($u.Name)Branch(node, items)"
+        }
+        elseif ($u.Transparent) { W "$pad    Return items(0)" }
+        else { W "$pad    Return New $($u.Name)Branch(items)" }
+    }
+    W "${pad}Else"
+    W "${pad}    Throw New Exception(""'$($bk.Symbols[0])' ... '$($bk.Symbols[1])' cannot hold "" & items.Count & "" expression(s) here (line "" & tc.Line & "", column "" & tc.Column & "")."")"
+    W "${pad}End If"
+}
+
+# ------------------------------------------------------------------ emit: header, enum, operator table
+
+W "' <auto-generated>"
+W "'   Generated by BranchHierarchy.ps1 from $(Split-Path $InputFile -Leaf). Do not edit by hand."
+W "' </auto-generated>"
+W 'Imports Fonder.MurasakiUsagi.YayoiCoco.MarthaClient'
+W
+W 'Partial Public Module Interpreter'
+W
+W "    ''' <summary>"
+W "    ''' The type of operator token."
+W "    ''' </summary>"
+W '    Public Enum OperatorTokenType'
+$j = 1
+foreach ($o in $ops) {
+    $sym = Esc ($o.Symbols -join ' ')
+    W "        ''' <summary>"
+    W "        ''' $sym"
+    W "        ''' </summary>"
+    W "        $($o.Name) = $j"
+    $j++
+}
+foreach ($e in $extra) {
+    W "        ''' <summary>"
+    W "        ''' $(Esc $e.Sym)"
+    W "        ''' </summary>"
+    W "        $($e.Name) = $j"
+    $j++
+}
+W '    End Enum'
+W
+W "    ''' <summary>"
+W "    ''' The incumbent list of operators."
+W "    ''' </summary>"
+W '    Friend ReadOnly Operators As New Dictionary(Of String, OperatorTokenType)(StringComparer.OrdinalIgnoreCase) From'
+W '    {'
+
+# flatten (a ternary's two symbols become two entries); when a symbol is shared, keep the
+# higher-arity / higher-level meaning (so '+' and '-' resolve to Addition/Subtraction)
+$flat = foreach ($o in $ops) { foreach ($sym in $o.Symbols) { [pscustomobject]@{ Sym = $sym; Name = $o.Name; Arity = $o.Arity; Level = $o.Level } } }
+$flat = @($flat)
+$entries = @(foreach ($y in $flat) {
+    $ys = $y.Sym; $ya = $y.Arity; $yl = $y.Level
+    if ($flat | Where-Object { $_.Sym -eq $ys -and ($_.Arity -gt $ya -or $_.Level -gt $yl) }) { continue }
+    '        {{"{0}", OperatorTokenType.{1}}}' -f $y.Sym, $y.Name
+})
+$entries += @($extra | ForEach-Object { '        {{"{0}", OperatorTokenType.{1}}}' -f $_.Sym, $_.Name })
+W ($entries -join ",`r`n")
+W '    }'
+W
+W '    Partial Public Class Parser'
+
+# ------------------------------------------------------------------ emit: branch classes
+
+W '#Region "Branch definitions"'
+$childDoc = @{ left = 'The left child.'; right = 'The right child.'; middle = 'The middle child.' }
+foreach ($o in $ops) {
+    $name   = $o.Name
+    $formal = Get-Formal $name
+    $s0     = Esc $o.Symbols[0]
+    $sig    = switch ($o.Arity) {
+        1 { "${s0}a" }
+        2 { "a $s0 b" }
+        3 { 'a {0} b {1} c' -f $s0, (Esc $o.Symbols[1]) }
+    }
+    $pn     = @('left', 'right', 'middle')[0..($o.Arity - 1)]
+    $base   = @('UnaryBranch', 'BinaryBranch', 'TernaryBranch')[$o.Arity - 1]
+    $params = ($pn | ForEach-Object { "$_ As INode" }) -join ', '
+    $call   = $pn -join ', '
+    $docs   = ($pn | ForEach-Object { "            ''' <param name=""$_"">$($childDoc[$_])</param>" }) -join "`r`n"
+    $art    = Article $name
+
+    W @"
+        ''' <summary>
+        ''' $art ${formal}. ($sig)
+        ''' </summary>
+        Public NotInheritable Class ${name}Branch : Inherits $base
+            ''' <summary>
+            ''' Initialises a new <see cref="${name}Branch"/>.
+            ''' </summary>
+$docs
+            Public Sub New($params)
+                MyBase.New($call)
+            End Sub
+        End Class
+"@
+}
+foreach ($u in $uses) {
+    if ($u.Transparent) { continue }
+    $bk     = $brackets[$u.Bracket]
+    $name   = $u.Name
+    $formal = Get-Formal $name
+    $o1     = Esc $bk.Symbols[0]
+    $c1     = Esc $bk.Symbols[1]
+    $art    = Article $name
+    if ($u.Position -eq 'postfix') {
+        W "        ''' <summary>"
+        W "        ''' $art ${formal}. (a$o1...$c1)"
+        W "        ''' </summary>"
+        W "        Public NotInheritable Class ${name}Branch : Inherits ArgumentedBranch"
+        if ($u.Lvalue) { W '            Implements ILvalue' }
+        W "            ''' <summary>"
+        W "            ''' Initialises a new <see cref=""${name}Branch""/>."
+        W "            ''' </summary>"
+        W "            ''' <param name=""target"">The operand the brackets follow.</param>"
+        W "            ''' <param name=""args"">The bracketed items.</param>"
+        W '            Public Sub New(target As INode, args As IEnumerable(Of INode))'
+        W '                MyBase.New(target, args)'
+        W '            End Sub'
+        W '        End Class'
+    }
+    else {
+        W "        ''' <summary>"
+        W "        ''' $art ${formal}. ($o1...$c1)"
+        W "        ''' </summary>"
+        W "        Public NotInheritable Class ${name}Branch : Inherits ItemsBranch"
+        if ($u.Lvalue) { W '            Implements ILvalue' }
+        W "            ''' <summary>"
+        W "            ''' Initialises a new <see cref=""${name}Branch""/>."
+        W "            ''' </summary>"
+        W "            ''' <param name=""items"">The bracketed items.</param>"
+        W '            Public Sub New(items As IEnumerable(Of INode))'
+        W '                MyBase.New(items)'
+        W '            End Sub'
+        W '        End Class'
+    }
+}
+W '#End Region'
+
+# ------------------------------------------------------------------ emit: parse functions
+
+W '#Region "Main AST generation"'
+$entry = Fn $highest
+W @"
+        ''' <summary>
+        ''' Stub to kick off the automatically-generated function chain.
+        ''' </summary>
+        ''' <remarks>
+        ''' This entire code is automatically generated by BranchHierarchy.ps1.
+        ''' </remarks>
+        ''' <returns>A full tree consisting of the entire source code reckoned as leaves and branches.</returns>
+        Public Function ParseExpression() As INode
+            Return $entry()
+        End Function
+"@
+
+for ($k = $highest; $k -ge 1; $k--) {
+    $s    = @($ops | Where-Object { $_.Level -eq $k })
+    $fn   = Fn $k
+    $prev = Fn ($k - 1)
+    $gn   = Gn $k
+    $pgn  = Gn ($k - 1)
+
+    if ($s[0].Arity -eq 3) {
+        # ---- ternary level: a OPEN b CLOSE c, right-associative
+        $desc = Esc ((@($s) | ForEach-Object { "'$($_.Symbols[0])' $gn '$($_.Symbols[1])' $gn" }) -join ' | ')
+        W @"
+
+        ''' <summary>
+        ''' $gn = $pgn [ $desc ]
+        ''' </summary>
+        Private Function $fn() As INode
+            Dim first As INode = $prev()
+
+"@
+        $i = 0
+        foreach ($o in $s) {
+            $i++
+            $open  = $o.Symbols[0]
+            $close = $o.Symbols[1]
+            $kw    = if ($i -eq 1) { 'If' } else { 'ElseIf' }
+            W @"
+            $kw IsOperator("$open") Then
+                Dim tc As Token = curr : _adv()
+                Dim second As INode = $fn()
+
+                If Not IsOperator("$close") Then
+                    Throw New IncompleteTernarySyntaxError(curr.Line, curr.Column, "$close")
+                End If
+                _adv()
+
+                REM recursing instead of looping makes this right-associative
+                Dim third As INode = $fn()
+"@
+            foreach ($pair in @(@('a', 'first'), @('b', 'second'), @('c', 'third'))) {
+                $c = Get-Check $o $pair[0] $pair[1] 'tc'
+                if ($c) { W "                $c" }
+            }
+            W "                Return New $($o.Name)Branch(second, third, first)"
+        }
+        W '            End If'
+        W
+        W '            Return first'
+        W '        End Function'
+    }
+    elseif ($s[0].Righty) {
+        # ---- right-associative binary level: recurse into itself, no loop
+        $chain = Get-Chain $s
+        $desc  = Get-Desc $s
+        W @"
+
+        ''' <summary>
+        ''' $gn = $pgn [ ($desc) $gn ]
+        ''' </summary>
+        Private Function $fn() As INode
+            Dim left As INode = $prev()
+
+            If $chain Then
+                Dim tc As Token = curr : Dim op As String = GetOperatorSymbol()
+                _adv()
+
+                REM recursing instead of looping makes this right-associative
+                Dim right As INode = $fn()
+
+"@
+        Emit-Dispatch $s 'Return' 16
+        W '            End If'
+        W
+        W '            Return left'
+        W '        End Function'
+    }
+    else {
+        # ---- left-associative binary level: fold in a loop
+        $chain = Get-Chain $s
+        $desc  = Get-Desc $s
+        W @"
+
+        ''' <summary>
+        ''' $gn = $pgn { ($desc) $pgn }
+        ''' </summary>
+        Private Function $fn() As INode
+            Dim left As INode = $prev()
+
+            While $chain
+                Dim tc As Token = curr : Dim op As String = GetOperatorSymbol()
+                _adv()
+                Dim right As INode = $prev()
+
+"@
+        Emit-Dispatch $s 'left =' 16
+        W '            End While'
+        W
+        W '            Return left'
+        W '        End Function'
+    }
+}
+
+# ---- level 0: prefix unary operators, which then hand over to postfix / primary
+$u          = @($ops | Where-Object { $_.Level -eq 0 })
+$fn0        = Fn 0
+$g0         = Gn 0
+$postBks    = @($brackets.Values | Where-Object { @(Get-Uses $_ 'postfix').Count -gt 0 })
+$primBks    = @($brackets.Values | Where-Object { @(Get-Uses $_ 'primary').Count -gt 0 })
+$next       = if ($postBks.Count -gt 0) { 'ParsePostfix' } else { 'ParsePrimary' }
+$nextDoc    = if ($postBks.Count -gt 0) { 'Postfix' } else { 'Primary' }
+$desc       = Get-Desc $u
+W @"
+
+        ''' <summary>
+        ''' $g0 = $desc $g0 | $nextDoc
+        ''' </summary>
+        Private Function $fn0() As INode
+            REM prefix operators
+"@
+$i = 0
+foreach ($o in $u) {
+    $i++
+    $kw = if ($i -eq 1) { 'If' } else { 'ElseIf' }
+    W "            $kw IsOperator(""$($o.Symbols[0])"") Then"
+    W "                Dim tc As Token = curr : _adv() : Dim opd = $fn0()"
+    $c = Get-Check $o 'a' 'opd' 'tc'
+    if ($c) { W "                $c" }
+    W "                Return New $($o.Name)Branch(opd)"
+}
+W '            End If'
+W
+W "            Return $next()"
+W '        End Function'
+
+foreach ($bk in $brackets.Values) { Emit-BracketHelper $bk }
+
+# ---- postfix: Primary { bracketed items }
+if ($postBks.Count -gt 0) {
+    $pdesc = Esc ((@($postBks) | ForEach-Object { "'$($_.Symbols[0])' Items '$($_.Symbols[1])'" }) -join ' | ')
+    W
+    W "        ''' <summary>"
+    W "        ''' Postfix = Primary { $pdesc }"
+    W "        ''' </summary>"
+    W '        Private Function ParsePostfix() As INode'
+    W '            Dim node As INode = ParsePrimary()'
+    W
+    W '            Do'
+    $i = 0
+    foreach ($bk in $postBks) {
+        $i++
+        W "                $(if ($i -eq 1) { 'If' } else { 'ElseIf' }) $(Test-Sym $bk.Symbols[0]) Then"
+        W '                    Dim tc As Token'
+        W "                    Dim items As List(Of INode) = Parse$($bk.Fn)Items(tc)"
+        if ($bk.Speculative) { W '                    If items Is Nothing Then Exit Do' }
+        Emit-ByCount $bk (Get-Uses $bk 'postfix') 'postfix' 20
+    }
+    W '                Else'
+    W '                    Exit Do'
+    W '                End If'
+    W '            Loop'
+    W
+    W '            Return node'
+    W '        End Function'
+}
+
+# ---- primary: bracketed forms, then leaves
+$mdesc = if ($primBks.Count -gt 0) { (Esc ((@($primBks) | ForEach-Object { "'$($_.Symbols[0])' Items '$($_.Symbols[1])'" }) -join ' | ')) + ' | ' } else { '' }
+W
+W "        ''' <summary>"
+W "        ''' Primary = ${mdesc}Leaf"
+W "        ''' </summary>"
+W '        Private Function ParsePrimary() As INode'
+foreach ($bk in $primBks) {
+    W "            If $(Test-Sym $bk.Symbols[0]) Then"
+    W '                Dim tc As Token'
+    W "                Dim items As List(Of INode) = Parse$($bk.Fn)Items(tc)"
+    W '                If items IsNot Nothing Then'
+    Emit-ByCount $bk (Get-Uses $bk 'primary') 'primary' 20
+    W '                End If'
+    W '            End If'
+    W
+}
+W @'
+            REM literals and identifiers
+            If curr.Type = TokenType.NumeralLiteral _
+                OrElse curr.Type = TokenType.FloatLiteral _
+                OrElse curr.Type = TokenType.StringLiteral _
+                OrElse curr.Type = TokenType.CharacterLiteral _
+                OrElse curr.Type = TokenType.Identifier Then
+                Dim leaf As Leaf = curr
+                _adv()
+                Return leaf
+            End If
+
+            Throw New SyntaxError(curr.Line, curr.Column, curr.Value)
+        End Function
+'@
+W '#End Region'
+W '    End Class'
+W 'End Module'
+
+# ------------------------------------------------------------------ write (only if changed)
+
+$text = ($sb.ToString() -replace "`r?`n", "`r`n")
+$existing = if (Test-Path -LiteralPath $OutputFile) { [System.IO.File]::ReadAllText($OutputFile) } else { $null }
+if ($existing -ceq $text) {
+    Write-Host "BranchHierarchy: $(Split-Path $OutputFile -Leaf) is up to date."
+}
+else {
+    [System.IO.File]::WriteAllText($OutputFile, $text, (New-Object System.Text.UTF8Encoding($false)))
+    Write-Host "BranchHierarchy: wrote $(Split-Path $OutputFile -Leaf) ($($ops.Count) operators, $($uses.Count) bracket forms, $highest levels)."
+}

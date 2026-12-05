@@ -1,0 +1,82 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Fonder.MurasakiUsagi.YayoiCoco</RootNamespace>
+    <TargetFramework>net10.0</TargetFramework>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AssemblyTitle>FNMI Fonder Lilian language interpreter</AssemblyTitle>
+    <AssemblyVersion>0.13.414.0</AssemblyVersion>
+    <FileVersion>0.13.414.0</FileVersion>
+    <InformationalVersion>Pre-alpha</InformationalVersion>
+    <Authors>Matt Sugui</Authors>
+    <Copyright>Created and given TLC, 2021-2026, r5. Released under the GNU Public Licence v3.</Copyright>
+    <ProductName>Lilian runtime environment</ProductName>
+  </PropertyGroup>
+  <ItemGroup>
+      <Compile Remove="archive\**" />
+      <EmbeddedResource Remove="archive\**" />
+      <None Remove="archive\**" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Extensions.vb" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="BranchHierarchy.tt" />
+    <None Remove="BranchHierarchy.txt" />
+    <None Remove="ConstructHierarchy.ps1" />
+    <None Remove="ConstructHierarchy.s.txt" />
+    <None Remove="ConstructHierarchy.tt" />
+    <None Remove="gen_d.ps1" />
+    <None Remove="marge.ps1" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Messages.vb">
+      <DesignTime>True</DesignTime>
+      <AutoGen>True</AutoGen>
+      <DependentUpon>Messages.tt</DependentUpon>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\lilian\lilian.csproj" />
+    <ProjectReference Include="..\martha\martha.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="Messages.tt">
+      <Generator>TextTemplatingFileGenerator</Generator>
+      <LastGenOutput>Messages.vb</LastGenOutput>
+    </None>
+    <None Update="test.fel">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <Service Include="{508349b6-6b84-4df5-91f0-309beebad82d}" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Update="Messages.vb">
+      <DesignTime>True</DesignTime>
+      <AutoGen>True</AutoGen>
+      <DependentUpon>Messages.tt</DependentUpon>
+    </Compile>
+    <Compile Update="My Project\Resources.Designer.vb">
+      <DesignTime>True</DesignTime>
+      <AutoGen>True</AutoGen>
+      <DependentUpon>Resources.resx</DependentUpon>
+    </Compile>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Update="My Project\Resources.resx">
+      <CustomToolNamespace>My.Resources</CustomToolNamespace>
+      <Generator>VbMyResourcesResXFileCodeGenerator</Generator>
+      <LastGenOutput>Resources.Designer.vb</LastGenOutput>
+    </EmbeddedResource>
+  </ItemGroup>
+	<Target Name="GenerateBranches" BeforeTargets="PreBuildEvent" Inputs="BranchHierarchy.s.txt;BranchHierarchy.ps1" Outputs="BranchHierarchy.vb">
+		<Exec Command="powershell -command &quot;&amp; '.\BranchHierarchy.ps1'&quot;" />
+	</Target>
+<Target Name="PostBuild" AfterTargets="PostBuildEvent">
+      <Exec Command="powershell -command &quot;&amp; '..\scripts\events.ps1' -ProjectName 'coco' -ProjectType 1 -Platform 0 -ProjectVer 10&quot;" />
+  </Target>
+</Project>

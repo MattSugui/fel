@@ -1,0 +1,79 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>Fonder.MurasakiUsagi.LilianBunnie</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AssemblyTitle>FNMI Fonder Lilian language environment</AssemblyTitle>
+    <AssemblyVersion>0.13.414.0</AssemblyVersion>
+    <FileVersion>0.13.414.0</FileVersion>
+    <InformationalVersion>Pre-alpha</InformationalVersion>
+    <Authors>Matt Sugui</Authors>
+    <Copyright>Created and given TLC, 2021-2026, r5. Released under the GNU Public Licence v3.</Copyright>
+    <ProductName>Lilian runtime environment</ProductName>
+	<IsEntryPointProject>true</IsEntryPointProject>
+	  <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+      <Compile Remove="archive\**" />
+      <EmbeddedResource Remove="archive\**" />
+      <None Remove="archive\**" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="Opcodes.tt" />
+    <None Remove="Opcodes.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Messages.cs">
+      <DesignTime>True</DesignTime>
+      <AutoGen>True</AutoGen>
+      <DependentUpon>Messages.tt</DependentUpon>
+    </None>
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\christine\christine.csproj" />
+    <ProjectReference Include="..\martha\martha.fsproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Update="Messages.cs">
+      <DesignTime>True</DesignTime>
+      <AutoGen>True</AutoGen>
+      <DependentUpon>Messages.tt</DependentUpon>
+    </Compile>
+    <Compile Update="OpcodeHierarchy.cs">
+      <DesignTime>True</DesignTime>
+      <AutoGen>True</AutoGen>
+      <DependentUpon>OpcodeHierarchy.tt</DependentUpon>
+    </Compile>
+    <Compile Update="Properties\Resources.Designer.cs">
+      <DesignTime>True</DesignTime>
+      <AutoGen>True</AutoGen>
+      <DependentUpon>Resources.resx</DependentUpon>
+    </Compile>
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Update="Properties\Resources.resx">
+      <Generator>ResXFileCodeGenerator</Generator>
+      <LastGenOutput>Resources.Designer.cs</LastGenOutput>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup>
+    <Service Include="{508349b6-6b84-4df5-91f0-309beebad82d}" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="Messages.tt">
+      <Generator>TextTemplatingFileGenerator</Generator>
+      <LastGenOutput>Messages.cs</LastGenOutput>
+    </None>
+    <None Update="test.fei">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+	<Target Name="PostBuild" AfterTargets="PostBuildEvent">
+		<Exec Command="powershell -command &quot;&amp; '..\scripts\events.ps1' -ProjectName 'lilian' -ProjectType 0 -Platform 0 -ProjectVer 10&quot;" />
+	</Target>
+</Project>

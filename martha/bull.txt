@@ -1,0 +1,110 @@
+import System;
+import System.Collections.Generic;
+import System.Linq;
+
+namespace BasicConstructsDemo;
+
+-- Interface
+interface Printable:
+    procedure Print
+end;
+
+-- Base class
+public class Person:
+    implement Printable;
+    
+    public string property Name;
+    public int property Age;
+
+    public ctor:
+        let string param Name;
+        let integer param Age;
+    end;
+
+    public virtual procedure Print:
+        Console.WriteLine $"{Name}, Age {Age}";
+    end;
+end;
+
+// Derived class
+public class Student:
+    inherit Person;
+    
+    public List of integer property Scores;
+    
+    public ctor:
+        do parent;
+        let List of integer param Scores;
+    end;
+
+    public procedure Print overrides parent:
+        Console.WriteLine $"{Name}, Age {Age}, Scores: {string.Join(",", Scores)}"
+    end;
+end;
+
+public module Program:
+    -- Generic method
+    static T function Max of T (T a, T b) where T is Comparable of T
+        returns a if a.CompareTo(b) > 0 else b;
+    
+    entrypoint with args:
+        -- Variables and control flow                                               
+        let int x = 10;
+        if (x > 5) Console.WriteLine "x is greater than 5";
+        else Console.WriteLine "x is 5 or less";
+
+        -- Loops                                                                    
+        do from 1 to 3: Console.WriteLine $"Loop iteration {i}";
+
+        try:
+            let int y = 0;
+            Console.WriteLine x / y;
+        catch (DivideByZeroException ex):
+            Console.WriteLine($"Error: {ex.Message}");
+        end;
+
+        -- Objects and polymorphism                                                 
+        create Person p ("Alice", 30);
+        create Student s ("Bob", 20, [90, 80, 85]);
+        p.Print;
+        s.Print;
+        
+        -- LINQ queries                                                             
+        let students be new List of Student
+        {
+            new Student("Claire", 22, [75, 84, 91]),
+            new Student("Sven", 23, [88, 94, 65]),
+            new Student("Debra", 21, [35, 72, 91])
+        };
+
+        -- Query syntax                                                             
+        let highScorers be from student in students
+                            where student.Scores.Average() > 80
+                            orderby student.Name
+                            select student;
+
+
+        Console.WriteLine "High scoring students:";
+        foreach (var st in highScorers)
+            st.Print();
+        // Method syntax                                                            
+        var names = students
+
+            .Where(st => st.Age > 21)
+
+            .Select(st => st.Name);
+
+
+        Console.WriteLine("Students older than 21:");
+
+        foreach (var name in names)
+
+            Console.WriteLine(name);
+
+
+        // Generic method usage
+
+        Console.WriteLine($"Max of 3 and 7 is {Max(3, 7)}");
+
+    }
+}
