@@ -1,0 +1,14 @@
+#/data string prompt1 " bottles of beer on the wall\n$"
+
+#stoab 99
+#psha
+#pshd @prompt1
+#cncsss
+#outs
+#deca
+#jnza 2
+#nop
+
+PSHI 10
+ADDS 10
+HLT

@@ -1,0 +1,349 @@
+﻿<#@ template debug="false" hostspecific="true" language="VB" #>
+<#@ assembly name="System.Core" #>
+<#@ assembly name="EnvDTE" #>
+<#@ import namespace="System.Linq" #>
+<#@ import namespace="System.Text" #>
+<#@ import namespace="System.Collections.Generic" #>
+<#@ import namespace="System.IO" #>
+<#@ import namespace="System.Text.RegularExpressions" #>
+<#@ import namespace="Microsoft.VisualBasic.Constants" #>
+<#@ output extension=".vb" #>
+<#
+    dim env as EnvDTE.DTE = CType(CType(Me.Host, IServiceProvider).GetService(GetType(EnvDTE.DTE)), EnvDTE.DTE)
+    dim file as String() = System.IO.File.ReadAllLines(Path.Combine(env.ActiveDocument.Path, "BranchHierarchy.txt").ToString())
+
+    dim things as new list(of (string,string,integer,integer))
+    dim esc as func(of string, string) = function(t) t.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
+    dim chkvow as func(of string, string) = function(t) If("AEIOU".Contains(t(0)), "n", "")
+    dim righty as new hashset(of string)
+    dim constraints as new dictionary(of string, dictionary(of string, string))
+    dim emitCheck as func(of string, string, string, string, string) = function (name as string, side as string, v as string, tokVar as string)
+        if not constraints.ContainsKey(name) orelse not constraints(name).ContainsKey(side) then return string.empty
+        dim types as string = String.Join(", ", constraints(name)(side).Split(","c).Select(function(t) "GetType(" & t.Trim() & ")"))
+        return "RequireOperand(" & v & ", """ & side & """, " & tokVar & ", " & types & ")" & vbCrLf
+    end function
+
+    for i as integer = 0 to file.Length - 1
+        dim args as string() = file(i).Split("`"c)
+        dim name as string = args(1)
+        dim symbol as string = args(2)
+        dim precedence as integer = integer.Parse(args(3).trimend("!"c))
+        dim arity as integer = integer.Parse(args(0))
+        things.add((name, symbol, arity, precedence))
+        if args(3).endswith("!"c) then righty.add(name)
+        if args.length >= 5 andalso args(4).contains(":"c) then
+            dim kv as string() = args(4).Split(":"c)
+            if not constraints.ContainsKey(name) then constraints(name) = new Dictionary(of string, string)
+            constraints(name)(kv(0).Trim().ToLower()) = kv(1).Trim()
+        end if
+    next
+#>
+Imports Fonder.MurasakiUsagi.YayoiCoco.MarthaClient
+
+Partial Public Module Interpreter
+
+    ''' <summary>
+    ''' The type of operator token.
+    ''' </summary>
+    Public Enum OperatorTokenType
+<#
+    dim j as integer = 1
+    for each x as (name as string, symbol as string, arity as integer, precedence as integer) in things
+#>
+        ''' <summary>
+        ''' <#= x.symbol.replace("<","&lt;").replace(">","&gt;") #>
+        ''' </summary>
+        <#= x.name #> = <#= j #>
+<#
+        j+=1
+    next
+#>
+    End Enum
+
+    ''' <summary>
+    ''' The incumbent list of operators.
+    ''' </summary>
+    Friend ReadOnly Operators As New Dictionary(Of String, OperatorTokenType)(StringComparer.OrdinalIgnoreCase) From
+    {
+<#
+    REM flatten: a ternary's "? :" becomes two dictionary entries
+    dim flat as new list(of (string, string, integer, integer))
+    for each x as (name as string, symbol as string, arity as integer, precedence as integer) in things
+        for each sym as string in x.symbol.split(" "c)
+            flat.add((sym, x.name, x.arity, x.precedence))
+        next
+    next
+
+    dim lines as new list(of string)
+    for each y as (symbol as string, name as string, arity as integer, precedence as integer) in flat
+        dim ys as string = y.symbol, ya as integer = y.arity, yp as integer = y.precedence
+        if flat.exists(function(o) o.item1 = ys andalso (o.item3 > ya orelse o.item4 > yp)) then continue for
+        lines.add($"        {{""{y.symbol}"", OperatorTokenType.{y.name}}}")
+    next
+#>
+<#= String.Join("," & vbCrLf, lines) #>
+    }
+
+    Partial Public Class Parser
+#Region "Branch definitions"
+<#
+    for each x as (name as string, symbol as string, arity as integer, precedence as integer) in things
+        dim formal as string = Regex.Replace(x.name, "([a-z])([A-Z])", "$1 $2")
+        select case x.arity
+            case 1
+#>
+        ''' <summary>
+        ''' A<#= chkvow(x.name) #> <#= formal.ToLower() #>. (<#= esc(x.symbol) #>a)
+        ''' </summary>
+        Public NotInheritable Class <#= x.name #>Branch : Inherits UnaryBranch
+            ''' <summary>
+            ''' Initialises a new <see cref="<#= x.name #>Branch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            Public Sub New(left As INode)
+                MyBase.New(left)
+            End Sub
+        End Class
+
+<#
+            case 2
+#>
+        ''' <summary>
+        ''' A<#= chkvow(x.name) #> <#= formal.ToLower() #>. (a <#= esc(x.symbol) #> b)
+        ''' </summary>
+        Public NotInheritable Class <#= x.name #>Branch : Inherits BinaryBranch
+            ''' <summary>
+            ''' Initialises a new <see cref="<#= x.name #>Branch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            Public Sub New(left As INode, right As INode)
+                MyBase.New(left, right)
+            End Sub
+        End Class
+<#
+            case 3
+                dim ts as string() = x.symbol.split(" "c)
+#>
+        ''' <summary>
+        ''' A<#= chkvow(x.name) #> <#= formal.ToLower() #>. (a <#= esc(ts(0)) #> b <#= esc(ts(1)) #> c)
+        ''' </summary>
+        Public NotInheritable Class <#= x.name #>Branch : Inherits TernaryBranch
+            ''' <summary>
+            ''' Initialises a new <see cref="<#= x.name #>Branch"/>.
+            ''' </summary>
+            ''' <param name="left">The left child.</param>
+            ''' <param name="right">The right child.</param>
+            ''' <param name="middle">The middle child.</param>
+            Public Sub New(left As INode, right As INode, middle As INode)
+                MyBase.New(left, right, middle)
+            End Sub
+        End Class
+<#
+            case else
+                throw new InvalidOperationException()
+        end select
+    next
+#>
+#End Region
+#Region "Main AST generation"
+<#
+    dim highest as integer
+    for each x as (name as string, symbol as string, arity as integer, precedence as integer) in things
+        if highest < x.precedence then highest = x.precedence
+    next
+#>
+        ''' <summary>
+        ''' Stub to kick off the automatically-generated function chain.
+        ''' </summary>
+        ''' <remarks>
+        ''' This entire code is automatically generated using the Text Template Transformation Toolkit (T4).
+        ''' </remarks>
+        ''' <returns>A full tree consisting of the entire source code reckoned as leaves and branches.</returns>
+        Public Function ParseExpression() As INode
+            Return ParseLevel<#=highest#>()
+        End Function
+
+<#
+    for m as integer = highest to 1 step -1
+        dim k as integer = m
+        dim c as integer = 0, chain as string = "", descchain as string = "", ar as integer = 2
+        dim s as list(of (string, string, integer, integer)) = things.where(function(tup) tup.item4 = k).tolist()
+
+        if s.exists(function(tup) tup.item3 = 3) then
+            dim ternaries as list(of (string, string, integer, integer)) = s.where(function(tup) tup.item3 = 3).tolist()
+            dim tdesc as string = ""
+            for each x as (name as string, symbol as string, arity as integer, precedence as integer) in ternaries
+                dim ts as string() = x.symbol.split(" "c)
+                tdesc &= if(tdesc = "", "", " | ") & $"'{ts(0)}' Level{k} '{ts(1)}' Level{k}"
+            next
+            tdesc = esc(tdesc)
+#>
+
+        ''' <summary>
+        ''' Level<#=k#> = Level<#=k-1#> [ <#=tdesc#> ]
+        ''' </summary>
+        Private Function ParseLevel<#=k#>() As INode
+            Dim first As INode = ParseLevel<#=k-1#>()
+
+<#
+            dim tc as integer = 0
+            for each x as (name as string, symbol as string, arity as integer, precedence as integer) in ternaries
+                tc += 1
+                dim ts as string() = x.symbol.split(" "c)
+#>
+            <#=if(tc=1,"","Else")#>If IsOperator("<#=ts(0)#>") Then
+                Dim tc As Token = curr : _adv()
+                Dim second As INode = ParseLevel<#=k#>()
+
+                If Not IsOperator("<#=ts(1)#>") Then
+                    Throw New IncompleteTernarySyntaxError(curr.Line, curr.Column, "<#=ts(1)#>")
+                End If
+                _adv()
+
+                REM recursing instead of looping makes this right-associative
+                Dim third As INode = ParseLevel<#=k#>()
+                <#=emitcheck(x.name,"a","middle","tc")#><#=emitcheck(x.name,"b","left","tc")#><#=emitcheck(x.name,"c","right","tc")#>                    Return New <#=x.name#>Branch(second, third, first)
+<#
+            next
+#>
+            End If
+
+            Return first
+        End Function
+
+<#
+        else
+            dim isRight as boolean = s.count > 0 andalso s.all(function(tup) righty.contains(tup.item1))
+            if s.any(function(tup) righty.contains(tup.item1)) andalso not isRight then
+                throw new InvalidOperationException($"Level {k} mixes left- and right-associative operators")
+            end if
+
+            for each x as (name as string, symbol as string, arity as integer, precedence as integer) in s
+                c+=1
+                chain &= $" IsOperator(""{x.symbol}"")" & if(c = s.count, "", " OrElse")
+                descchain &= $"'{x.symbol}'" & if(c = s.count, "", " | ")
+            next
+            descchain = esc(descchain)
+
+            if isRight then
+#>
+        ''' <summary>
+        ''' Level<#=k#> = Level<#=k-1#> [ (<#=descchain#>) Level<#=k#> ]
+        ''' </summary>
+        Private Function ParseLevel<#=k#>() As INode
+            Dim left As INode = ParseLevel<#=k-1#>()
+
+            If<#=chain#> Then
+                Dim tc As Token = curr : Dim op As String = GetOperatorSymbol()
+                _adv()
+
+                ' recursing instead of looping makes this right-associative:
+                ' a = b = c  =>  a = (b = c)
+                Dim right As INode = ParseLevel<#=k#>()
+
+<#
+                c = 0
+                for each x as (name as string, symbol as string, arity as integer, precedence as integer) in s
+                    c+=1
+#>
+                <#=if(c=s.count andalso c>1,"Else",if(c=1,"","Else") & "If op = """ & x.symbol & """ Then")#>
+                    <#=emitcheck(x.name,"a","left","tc")#><#=emitcheck(x.name,"b","right","tc")#>                    Return New <#=x.name#>Branch(left, right)
+<#
+                next
+#>
+                End If
+            End If
+
+            Return left
+        End Function
+<#
+            else
+#>
+        ''' <summary>
+        ''' Level<#=k#> = Level<#=k-1#> { (<#=descchain#>) Level<#=k-1#> }
+        ''' </summary>
+        Private Function ParseLevel<#=k#>() As INode
+            Dim left As INode = ParseLevel<#=k-1#>()
+
+            While<#=chain#>
+                Dim tc As Token = curr : Dim op As String = GetOperatorSymbol()
+                _adv()
+                Dim right As INode = ParseLevel<#=k-1#>()
+
+<#
+                c = 0
+                for each x as (name as string, symbol as string, arity as integer, precedence as integer) in s
+                    c+=1
+#>
+                <#=if(c=s.count andalso c>1,"Else",if(c=1,"","Else") & "If op = """ & x.symbol & """ Then")#>
+                    <#=emitcheck(x.name,"a","left","tc")#><#=emitcheck(x.name,"b","right","tc")#>                    left = New <#=x.name#>Branch(left, right)
+<#
+                next
+#>
+                End If
+            End While
+
+            Return left
+        End Function
+
+<#
+            end if
+        end if
+    next
+
+    dim d as integer = 0, chain1 as string = "", descchain1 as string = ""
+    dim s1 as list(of (string, string, integer, integer)) = things.where(function(tup) tup.item4 = 0).tolist()
+    for each x as (name as string, symbol as string, arity as integer, precedence as integer) in s1
+        d+=1
+        chain1 &= $" IsOperator(""{x.symbol}"")" & if(d = s1.count, "", " OrElse")
+        descchain1 &= $"'{x.symbol}'" & if(d = s1.count, "", " | ")
+    next
+    descchain1 = descchain1.replace("<","&lt;").replace(">","&gt;")
+#>
+
+        ''' <summary>
+        ''' Level0 = <#=descchain1#> Level0 | '(' Expression ')' | Leaf
+        ''' </summary>
+        Private Function ParseLevel0() As INode
+            REM unary operators
+<#      
+        d = 0
+        for each x as (name as string, symbol as string, arity as integer, precedence as integer) in s1
+            d+=1
+#>
+            <#=if(d=1,"","Else") & "If IsOperator(""" & x.symbol & """) Then"#>
+                Dim tc As Token = curr : _adv() : Dim opd = ParseLevel0() 
+                <#=emitcheck(x.name,"a","left","tc")#>                    Return New <#=x.name#>Branch(opd)
+<#
+        next
+#>
+            End If
+
+            REM bracketed expressions
+            If curr.Type = TokenType.LeftParen Then
+                _adv()
+                Dim node As INode = ParseExpression()
+                If curr.Type <> TokenType.RightParen Then
+                    Throw New IncompleteBracketSyntaxError(curr.Line, curr.Column, Array.Empty(of String)())
+                End If
+                _adv()
+                Return node
+            End If
+
+            REM literals and identifiers
+            If curr.Type = TokenType.NumeralLiteral _
+                OrElse curr.Type = TokenType.FloatLiteral _
+                OrElse curr.Type = TokenType.StringLiteral _
+                OrElse curr.Type = TokenType.CharacterLiteral _
+                OrElse curr.Type = TokenType.Identifier Then
+                Dim leaf As Leaf = curr
+                _adv()
+                Return leaf
+            End If
+
+            Throw New SyntaxError(curr.Line, curr.Column, curr.Value)
+        End Function
+#End Region
+    End Class
+End Module

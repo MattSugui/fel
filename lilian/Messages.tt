@@ -1,0 +1,157 @@
+﻿<#@ template debug="false" hostspecific="true" language="C#" #>
+<#@ assembly name="System.Core" #>
+<#@ assembly name="EnvDTE" #>
+<#@ import namespace="System.Linq" #>
+<#@ import namespace="System.Text" #>
+<#@ import namespace="System.Text.RegularExpressions" #>
+<#@ import namespace="System.Collections.Generic" #>
+<#@ import namespace="System.IO" #>
+<#@ output extension=".cs" #>
+<#
+    EnvDTE.DTE env = (EnvDTE.DTE) ((IServiceProvider) this.Host).GetService(typeof(EnvDTE.DTE));
+    string[] file = File.ReadAllLines(Path.Combine(env.ActiveDocument.Path,"Messages.txt").ToString());
+
+    List<(string,string,int)> errs = [];
+
+    for (int i = 0; i < file.Length; i++)
+    {
+        string[] args = file[i].Split('`');
+        int sev = int.Parse(args[0]);
+        errs.Add((args[2],args[1],sev));
+    }
+#>
+namespace Fonder.MurasakiUsagi.LilianBunnie;
+
+internal partial class MarthaClient
+{
+    /// <summary>
+    /// The static constructor. Initialises <see cref="Prefabs"/> with the pre-defined messages.
+    /// </summary>
+    static MarthaClient()
+    {
+        MessageEventArgs.Prefabs =
+        [
+<#
+                int j = 0;
+                foreach ((string msg, string name, int sev) x in errs)
+                {
+                    j++;
+                    string sevs = x.sev switch
+                    {
+                        0 => "MessageType.Info",
+                        1 => "MessageType.Warning",
+                        2 => "MessageType.Error",
+                        _ => throw new InvalidOperationException($"Invalid message severity: {x.sev}")
+                    };
+#>
+            new(code: <#= (j-1).ToString("D4") #>, message: "<#= x.msg.Replace("\"", "\\\"") #>", type: <#= sevs #>),
+<#
+                }
+#>
+        ];
+    }
+
+    /// <summary>
+    /// Any warning that appears in this programme.
+    /// </summary>
+    /// <remarks>
+    /// Creates a new <see cref="RuntimeWarning"/>.
+    /// </remarks>
+    /// <param name="code">The code of the warning.</param>
+    /// <param name="args">Parameter arguments.</param>
+    public abstract class RuntimeWarning(int code, params string[] args)
+    {
+        /// <summary>
+        /// The code this thing returns.
+        /// </summary>
+        /// <returns>A code.</returns>
+        public int Code { get; } = code;
+
+        /// <summary>
+        /// The message parameters associated with this warning.
+        /// </summary>
+        /// <returns>A <see cref="string"/> array consisting of this message's parameters.</returns>
+        public string[] MessageParams { get; } = args;
+
+        /// <summary>
+        /// The location where the diabolical operation came from.
+        /// </summary>
+        public int Location { get; }
+
+        /// <summary>
+        /// Invokes the message function.
+        /// </summary>
+        /// <returns>Lol don't worry about the <see cref="Task"/></returns>
+        public Task Invoke() => Program.crier.BroadcastAsync(MessageEventArgs.Create_ByCodeArgs(Code, MessageParams));
+    }
+
+    /// <summary>
+    /// Any error that appears in this programme.
+    /// </summary>
+    /// <remarks>
+    /// Creates a new <see cref="RuntimeError"/>.
+    /// </remarks>
+    /// <param name="code">The code of the error.</param>
+    /// <param name="args">Parameter arguments.</param>
+    public abstract class RuntimeError(int code, params string[] args) : InvalidOperationException(message:string.Format(MessageEventArgs.Prefabs[code].Message, args))
+    {
+        /// <summary>
+        /// The code this thing returns.
+        /// </summary>
+        /// <returns>A code.</returns>
+        public int Code { get; } = code;
+
+        /// <summary>
+        /// The message parameters associated with this error.
+        /// </summary>
+        /// <returns>A <see cref="string"/> array consisting of this message's parameters.</returns>
+        public string[] MessageParams { get; } = args;
+
+        /// <summary>
+        /// The location where the erroneous operation came from.
+        /// </summary>
+        public int Location { get; }
+
+        /// <summary>
+        /// Invokes the message function.
+        /// </summary>
+        /// <returns>Lol don't worry about the <see cref="Task"/></returns>
+        public Task Invoke() => Program.crier.BroadcastAsync(MessageEventArgs.Create_ByCodeArgs(Code, MessageParams));
+    }
+    <#
+    List<(int, string, string)> severrs = [], warns = [];
+    j = -1;
+    foreach ((string msg, string name, int sev) x in errs)
+    {
+        j++; switch (x.sev)
+        {
+            case 1: warns.Add((j,x.name,x.msg)); break;
+            case 2: severrs.Add((j,x.name,x.msg)); break;
+        }
+    }
+
+    foreach ((int code, string name, string msg) x in severrs)
+    {
+#>
+
+    /// <summary>
+    /// &quot;<#= Regex.Replace(x.msg,@"\{[0-9]+\}","&lt;name&gt;") #>&quot; (error code LB<#= x.code.ToString("D4") #>).
+    /// </summary>
+    /// <param name="args">Parameter arguments.</param>
+    public sealed class <#=x.name#>(params string[] args): RuntimeError(<#=x.code#>, args);
+<#
+    }
+
+    foreach ((int code, string name, string msg) x in warns)
+    {
+#>
+
+    /// <summary>
+    /// &quot;<#= Regex.Replace(x.msg,@"\{[0-9]+\}","&lt;name&gt;") #>&quot; (warning code LB<#= x.code.ToString("D4") #>).
+    /// </summary>
+    /// <param name="args">Parameter arguments.</param>
+    public sealed class <#=x.name#>(params string[] args): RuntimeWarning(<#=x.code#>, args);
+<#
+    }
+#>
+}

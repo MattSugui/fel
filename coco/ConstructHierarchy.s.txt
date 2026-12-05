@@ -1,0 +1,2 @@
+blk make B 'begin'#'end'
+blk make C 'if'#'then'*['elif'#'then'*]{'else'*}'resume'

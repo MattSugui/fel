@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+	  <RootNamespace>Fonder.MurasakiUsagi.ChristineChrissy</RootNamespace>
+	  <PublishAot>true</PublishAot>
+	  <InvariantGlobalization>true</InvariantGlobalization>
+	  <AssemblyTitle>FNMI Fonder Lilian language environment</AssemblyTitle>
+	  <AssemblyVersion>0.13.414.0</AssemblyVersion>
+	  <FileVersion>0.13.414.0</FileVersion>
+	  <InformationalVersion>Pre-alpha</InformationalVersion>
+	  <Authors>Matt Sugui</Authors>
+	  <Copyright>Created and given TLC, 2021-2026, r5. Released under the GNU Public Licence v3.</Copyright>
+	  <ProductName>Lilian runtime environment</ProductName>
+	  <IsEntryPointProject>true</IsEntryPointProject>
+	  <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+	  <Compile Remove="archive\**" />
+	  <EmbeddedResource Remove="archive\**" />
+	  <None Remove="archive\**" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Remove="font.pdn" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="ppy.SDL3-CS" Version="2026.1002.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="font.bmp">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="SDL3.dll">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="splash.bmp">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
+	<Target Name="PostBuild" AfterTargets="PostBuildEvent">
+		<Exec Command="powershell -command &quot;&amp; '..\scripts\events.ps1' -ProjectName 'christine' -ProjectType 0 -Platform 0 -ProjectVer 10&quot;" />
+	</Target>
+
+</Project>

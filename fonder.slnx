@@ -1,0 +1,13 @@
+<Solution>
+  <Configurations>
+    <Platform Name="Any CPU" />
+    <Platform Name="x64" />
+    <Platform Name="x86" />
+  </Configurations>
+  <Folder Name="/Solution Items/" />
+  <Project Path="carmen/carmen.vcxproj" />
+  <Project Path="christine/christine.csproj" Id="182c2e7c-b04e-4100-a25e-d7222b648693" />
+  <Project Path="coco/coco.vbproj" Id="2f61da2a-7920-4da9-9df1-48a8654521b7" />
+  <Project Path="lilian/lilian.csproj" />
+  <Project Path="martha/martha.fsproj" Id="55bd097f-7e30-4ed9-a769-f6527b12cfa7" />
+</Solution>

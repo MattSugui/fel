@@ -1,0 +1,202 @@
+﻿<#@ template debug="false" hostspecific="true" language="VB" #>
+<#@ assembly name="System.Core" #>
+<#@ assembly name="EnvDTE" #>
+<#@ import namespace="System.Linq" #>
+<#@ import namespace="System.Text" #>
+<#@ import namespace="System.Text.RegularExpressions" #>
+<#@ import namespace="System.Collections.Generic" #>
+<#@ import namespace="System.IO" #>
+<#@ output extension=".vb" #>
+<#
+    dim env as EnvDTE.DTE = CType(CType(Me.Host, IServiceProvider).GetService(GetType(EnvDTE.DTE)), EnvDTE.DTE)
+    dim file as String() = System.IO.File.ReadAllLines(Path.Combine(env.ActiveDocument.Path, "Messages.txt").ToString())
+
+    dim errs as new list(of (string,string,integer))
+
+    for i as integer = 0 to file.Length - 1
+        dim args as string() = file(i).Split("`"c)
+        dim sev as integer = integer.Parse(args(0))
+        errs.add((args(2),args(1),sev))
+    next
+#>
+Imports Fonder.MurasakiUsagi.MarthaDotty
+
+Friend Partial Class MarthaClient
+    Shared Sub New()
+        MessageEventArgs.Prefabs = New List(Of MessageEventArgs) From
+        {
+<#
+            dim j as integer = 0
+            for each x as (msg as string, name as string, sev as integer) in errs
+                j+=1
+                dim sevs as string = nothing
+                select case x.sev
+                    case 0
+                        sevs = "MessageType.Info"
+                    case 1
+                        sevs = "MessageType.Warning"
+                    case 2
+                        sevs = "MessageType.Error"
+                    case else
+                        throw new InvalidOperationException($"Invalid message severity: {x.sev}")
+                end select
+#>
+            new MessageEventArgs(code:= <#= j-1 #>, message:= "<#= x.msg.Replace("""", """""") #>", type:= <#= sevs #>)<#= If(j = errs.count, "", ",") #>
+<#
+            next
+#>
+        }.ToArray
+    End Sub
+
+    ''' <summary>
+    ''' Any warning that appears in this programme.
+    ''' </summary>
+    Public MustInherit Class InterpreterWarning
+        ''' <summary>
+        ''' Creates a new <see cref="InterpreterWarning"/>.
+        ''' </summary>
+        ''' <param name="code">The code of the error.</param>
+        ''' <param name="ln">The line where the diabolical token came from.</param>
+        ''' <param name="cl">The column on the line where the diabolical token came from.</param>
+        ''' <param name="args">Parameter arguments.</param>
+        Public Sub New(code As Integer, ln as Integer, cl as Integer, ParamArray args As String())
+            MessageParams = args : Me.Code = code : Line = ln : Col = cl
+        End Sub
+
+        ''' <summary>
+        ''' The code this thing returns.
+        ''' </summary>
+        ''' <returns>A code.</returns>
+        Public ReadOnly Property Code As Integer
+
+        ''' <summary>
+        ''' The line where the diabolical token came from.
+        ''' </summary>
+        ''' <returns>The line number. If -1, there is no line number.</returns>
+        Public ReadOnly Property Line As Integer
+
+        ''' <summary>
+        ''' The column on the line where the diabolical token came from.
+        ''' </summary>
+        ''' <returns>The column number. If -1, there is no column number.</returns>
+        Public ReadOnly Property Col As Integer
+
+        ''' <summary>
+        ''' The message parameters associated with this warning.
+        ''' </summary>
+        ''' <returns>A <see cref="String"/> array consisting of this message's parameters.</returns>
+        Public ReadOnly Property MessageParams As String()
+
+        ''' <summary>
+        ''' Invokes the message function.
+        ''' </summary>
+        ''' <returns>Lol don't worry about the <see cref="Task"/></returns>
+        Public Function Invoke() As Task
+            Return crier.BroadcastAsync(If(Line <> -1 OrElse Col <> -1,
+                MessageEventArgs.Create_ByCodeArgsAndLoc(Code, Line, Col, MessageParams),
+                MessageEventArgs.Create_ByCodeArgs(Code, MessageParams)))
+        End Function
+    End Class
+
+    ''' <summary>
+    ''' Any error that appears in this programme.
+    ''' </summary>
+    Public MustInherit Class InterpreterError : Inherits InvalidOperationException
+        ''' <summary>
+        ''' Creates a new <see cref="InterpreterError"/>.
+        ''' </summary>
+        ''' <param name="code">The code of the error.</param>
+        ''' <param name="ln">The line where the erroneous token came from.</param>
+        ''' <param name="cl">The column on the line where the erroneous token came from.</param>
+        ''' <param name="args">Parameter arguments.</param>
+        Public Sub New(code As Integer, ln as Integer, cl as Integer, ParamArray args As String())
+            MyBase.New(message:=String.Format($"({ln}, {cl})" & MessageEventArgs.Prefabs(code).Message, args))
+            MessageParams = args : Me.Code = code : Line = ln : Col = cl
+        End Sub
+
+        ''' <summary>
+        ''' The code this thing returns.
+        ''' </summary>
+        ''' <returns>A code.</returns>
+        Public ReadOnly Property Code As Integer
+
+        ''' <summary>
+        ''' The line where the erroneous token came from.
+        ''' </summary>
+        ''' <returns>The line number. If -1, there is no line number.</returns>
+        Public ReadOnly Property Line As Integer
+
+        ''' <summary>
+        ''' The column on the line where the erroneous token came from.
+        ''' </summary>
+        ''' <returns>The column number. If -1, there is no column number.</returns>
+        Public ReadOnly Property Col As Integer
+
+        ''' <summary>
+        ''' The message parameters associated with this error.
+        ''' </summary>
+        ''' <returns>A <see cref="String"/> array consisting of this message's parameters.</returns>
+        Public ReadOnly Property MessageParams As String()
+
+        ''' <summary>
+        ''' Invokes the message function.
+        ''' </summary>
+        ''' <returns>Lol don't worry about the <see cref="Task"/></returns>
+        Public Function Invoke() As Task
+            Return crier.BroadcastAsync(If(Line <> -1 OrElse Col <> -1,
+                MessageEventArgs.Create_ByCodeArgsAndLoc(Code, Line, Col, MessageParams),
+                MessageEventArgs.Create_ByCodeArgs(Code, MessageParams)))
+        End Function
+    End Class
+<#
+    dim severrs as new list(of (integer, string, string)),
+        warns as new list(of (integer, string, string))
+    j = -1
+    for each x as (msg as string, name as string, sev as integer) in errs
+        j+=1: select case x.sev
+            case 1:warns.add((j,x.name,x.msg))
+            case 2:severrs.add((j,x.name,x.msg))
+        end select
+    next
+
+    for each x as (code as integer, name as string, msg as string) in severrs
+#>
+
+    ''' <summary>
+    ''' &quot;<#= Regex.Replace(x.msg,"\{[0-9]+\}","&lt;name&gt;") #>&quot; (error code YC<#= x.code.ToString("D4") #>).
+    ''' </summary>
+    Public NotInheritable Class <#=x.name#> : Inherits InterpreterError
+        ''' <summary>
+        ''' &quot;<#= Regex.Replace(x.msg,"\{[0-9]+\}","&lt;name&gt;") #>&quot; (error code YC<#= x.code.ToString("D4") #>).
+        ''' </summary>
+        ''' <param name="ln">The line where the erroneous token came from.</param>
+        ''' <param name="cl">The column on the line where the erroneous token came from.</param>
+        ''' <param name="args">Parameter arguments.</param>
+        Public Sub New(ln as Integer, cl as Integer, ParamArray args As String())
+            MyBase.New(<#=x.code#>, ln, cl, args)
+        End Sub
+    End Class
+<#
+    next
+
+    for each x as (code as integer, name as string, msg as string) in warns
+#>
+
+    ''' <summary>
+    ''' &quot;<#= Regex.Replace(x.msg,"\{[0-9]+\}","&lt;name&gt;") #>&quot; (warning code YC<#= x.code.ToString("D4") #>).
+    ''' </summary>
+    Public NotInheritable Class <#=x.name#> : Inherits InterpreterWarning
+        ''' <summary>
+        ''' &quot;<#= Regex.Replace(x.msg,"\{[0-9]+\}","&lt;name&gt;") #>&quot; (warning code YC<#= x.code.ToString("D4") #>).
+        ''' </summary>
+        ''' <param name="ln">The line where the diabolical token came from.</param>
+        ''' <param name="cl">The column on the line where the diabolical token came from.</param>
+        ''' <param name="args">Parameter arguments.</param>
+        Public Sub New(ln as Integer, cl as Integer, ParamArray args As String())
+            MyBase.New(<#=x.code#>, ln, cl, args)
+        End Sub
+    End Class
+<#
+    next
+#>
+End Class

@@ -1,0 +1,160 @@
+﻿<#@ template debug="false" hostspecific="true" language="VB" #>
+<#@ assembly name="System.Core" #>
+<#@ assembly name="EnvDTE" #>
+<#@ import namespace="System.Linq" #>
+<#@ import namespace="System.Text" #>
+<#@ import namespace="System.Collections.Generic" #>
+<#@ import namespace="System.IO" #>
+<#@ import namespace="System.Text.RegularExpressions" #>
+<#@ import namespace="Microsoft.VisualBasic.Constants" #>
+<#@ output extension=".vb" #>
+<#
+    dim env as EnvDTE.DTE = CType(CType(Me.Host, IServiceProvider).GetService(GetType(EnvDTE.DTE)), EnvDTE.DTE)
+    dim file as String() = System.IO.File.ReadAllLines(Path.Combine(env.ActiveDocument.Path, "ConstructHierarchy.s.txt").ToString())
+
+    dim blocks as new list(of (string, list(of string)))
+
+    rem     blk make C 'if'#'then'*{'elsif'#'then'*}['else'*]'resume'.
+
+    for i as integer = 0 to file.Length - 1
+        dim args as string() = file(i).Split(" "c)
+        if args(0) = "blk" then
+            if args(1) = "make" then
+                dim col as string = args(2), pat as string = args(3)
+                dim l as new list(of string), sb as new stringbuilder
+                dim c as char, w as boolean = false, b as integer = 0
+                for j as integer = 0 to args(3).length-1
+                    if pat(j) = "'"c then
+                        if not w then: w = true
+                        else
+                            w = false
+                            if l.find(function(x) x = $"{sb.tostring}") is nothing then
+                                select case b
+                                    case 1: l.add($"MANY>{sb.tostring}")
+                                    case -1 : l.add($"OPTION>{sb.tostring}")
+                                    case 0: l.add(sb.tostring)
+                                end select
+                            end if
+                            sb.clear
+                        end if
+                        continue for
+                    elseif pat(j) = "#"c then: l.add("[CONDITION]")
+                    elseif pat(j) = "*"c then: l.add("[BLOCK]")
+                    elseif pat(j) = "{"c then: b = 1
+                    elseif pat(j) = "["c then: b = -1
+                    elseif pat(j) = "}"c orelse pat(j) = "]"c then
+                        b = 0
+                    else sb.append(pat(j))
+                    end if
+                next
+                blocks.add((col, l))
+            end if
+        end if
+    next
+
+    dim stuff as new list(of (string, string, integer))
+    for i as integer = 0 to blocks.count-1
+        dim k as integer = 1
+        for j as integer = 0 to blocks(i).item2.count-1
+            dim cont as string = blocks(i).item2(j)
+            if cont like "[[]*[]]" then continue for
+            if cont like "*>*" then cont = cont.split(">"c)(1)
+            stuff.add((blocks(i).item1 & k, cont, i*10+k))
+            k+=1
+        next
+    next
+    dim und as string = "Buh"
+#>
+Option Explicit On : Option Compare Text
+Imports Fonder.MurasakiUsagi.YayoiCoco.MarthaClient
+
+Partial Public Module Interpreter
+    ''' <summary>
+    ''' The type of keyword token.
+    ''' </summary>
+    ''' <remarks>
+    ''' All regular keyword types are &gt; 0, whereas literal keywords (like &quot;true&quot; or
+    ''' &quot;false&quot;) are &lt; -99. For those &lt; -99, the actual keyword is already their
+    ''' name. However, for those &gt; 0, they have a fixed format of <c>XN</c>.
+    ''' </remarks>
+    Public Enum KeywordTokenType
+<# for each x as (key as string, word as string, value as string) in stuff #>
+        ''' <summary><#=x.word#></summary>
+        <#=x.key#> = <#=x.value#>
+<# next #>
+
+        REM Subtracting the value by 100 will give literals that appear as keywords.
+
+        ''' <summary>True</summary>
+        [True] = -101
+        ''' <summary>False</summary>
+        [False] = -102
+        ''' <summary>Yes</summary>
+        Yes = -103
+        ''' <summary>No</summary>
+        No = -104
+        ''' <summary>Maybe</summary>
+        Maybe = -105
+    End Enum
+
+    ''' <summary>
+    ''' The incumbent list of keywords.
+    ''' </summary>
+    Friend ReadOnly Keywords As New Dictionary(Of String, KeywordTokenType)(StringComparer.OrdinalIgnoreCase) From
+    {
+<# dim p as integer = 0: for each x as (key as string, word as string, value as string) in stuff#>
+        {"<#=x.word#>", KeywordTokenType.<#=x.key#>},
+<#p+=1:next#>        {"true", KeywordTokenType.True},
+        {"false", KeywordTokenType.False},
+        {"yes", KeywordTokenType.Yes},
+        {"no", KeywordTokenType.No},
+        {"maybe", KeywordTokenType.Maybe}
+    }
+
+    Partial Public Class Parser
+        ''' <summary>
+        ''' An if statement. (if a: ... end;)
+        ''' </summary>
+        ''' <remarks>
+        ''' <c>elif</c> is stored as a nested <see cref="IfStatementBranch"/> in
+        ''' <see cref="Alternative"/>; <c>else</c> is stored as a <see cref="BlockBranch"/> there.
+        ''' </remarks>
+        Public NotInheritable Class IfStatementBranch : Implements IParentNode
+            ''' <summary>
+            ''' The condition.
+            ''' </summary>
+            Public ReadOnly Property Condition As INode
+
+            ''' <summary>
+            ''' The block that runs when the condition holds.
+            ''' </summary>
+            Public ReadOnly Property Body As BlockBranch
+
+            ''' <summary>
+            ''' What runs otherwise: another <see cref="IfStatementBranch"/> (elif), a
+            ''' <see cref="BlockBranch"/> (else), or <see langword="Nothing"/>.
+            ''' </summary>
+            Public ReadOnly Property Alternative As INode
+
+            ''' <summary>
+            ''' Initialises a new <see cref="IfStatementBranch"/>.
+            ''' </summary>
+            ''' <param name="condition">The condition.</param>
+            ''' <param name="body">The block that runs when the condition holds.</param>
+            ''' <param name="alternative">The elif/else part, if any.</param>
+            Public Sub New(condition As INode, body As BlockBranch, alternative As INode)
+                Me.Condition = condition
+                Me.Body = body
+                Me.Alternative = alternative
+            End Sub
+
+            Private ReadOnly Property Children As IEnumerable(Of INode) Implements IParentNode.Children
+                Get
+                    Dim kids As New List(Of INode) From {Condition, Body}
+                    If Alternative IsNot Nothing Then kids.Add(Alternative)
+                    Return kids
+                End Get
+            End Property
+        End Class
+    End Class
+End Module

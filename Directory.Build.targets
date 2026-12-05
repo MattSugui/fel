@@ -1,0 +1,9 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project>
+	<ItemGroup>
+		<ProjectReference Update="@(ProjectReference)">
+			<AdditionalProperties Condition="'%(AdditionalProperties)' != ''">IsDependencyBuild=true;%(AdditionalProperties)</AdditionalProperties>
+			<AdditionalProperties Condition="'%(AdditionalProperties)' == ''">IsDependencyBuild=true</AdditionalProperties>
+		</ProjectReference>
+	</ItemGroup>
+</Project>

@@ -1,0 +1,18 @@
+global namespace BasicConstructsDemo;
+
+interface Printable;
+    method Print;
+end interface;
+
+declare public class Person
+    implement Printable
+
+    declare public string property Name
+    declare public integer property Age
+
+    define constructor
+        assign Name
+        assign Age
+    end constructor
+
+    implement
