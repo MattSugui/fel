@@ -196,8 +196,12 @@ Partial Public Module Interpreter
                 End If
                 If IsKeyword(
                     KeywordTokenType.B2,
-                    KeywordTokenType.C3, KeywordTokenType.C4, KeywordTokenType.C5,
-                    KeywordTokenType.L4, KeywordTokenType.L5, KeywordTokenType.L6) Then Exit Sub
+                    KeywordTokenType.C3, KeywordTokenType.C4, KeywordTokenType.C5, KeywordTokenType.C7,
+                    KeywordTokenType.L4, KeywordTokenType.L5, KeywordTokenType.L6,
+                    KeywordTokenType.F4,
+                    KeywordTokenType.S2, KeywordTokenType.S3, KeywordTokenType.S4,
+                    KeywordTokenType.T2, KeywordTokenType.T3, KeywordTokenType.T4, KeywordTokenType.T5,
+                    KeywordTokenType.R2, KeywordTokenType.R4, KeywordTokenType.R6) Then Exit Sub
                 _advs()
             End While
         End Sub
@@ -491,11 +495,12 @@ Partial Public Module Interpreter
         End Function
 
         ''' <summary>
-        ''' Statement = ';' | If | Do | For | Let | Def | Print | Expression ';'
+        ''' Statement = ';' | Begin | If | Switch | Do | While | Until | For | Repeat | Try | Hire | Open | Lock
+        ''' | Throw | Whenever | Goto | Continue | Exit | End | Pause | Label | Let | Def | Print | Expression ';'
         ''' </summary>
         ''' <param name="inline">
         ''' If true, this is the single statement of an inline 'then'/'else' body, so the ';' of an
-        ''' expression statement may be left out when 'elif' or 'else' comes next.
+        ''' expression statement may be left out when 'elseif', 'elseunless' or 'else' comes next.
         ''' </param>
         ''' <returns>The statement, or <see langword="Nothing"/> for an empty statement.</returns>
         Private Function ParseStatement(Optional inline As Boolean = False) As INode
@@ -505,19 +510,44 @@ Partial Public Module Interpreter
             End If
 
             ' these statements consume their own terminator, so there is nothing left to check afterwards
-            If IsKeyword(KeywordTokenType.B1) Then Return ParseBegin()
-            If IsKeyword(KeywordTokenType.C1) Then Return ParseIf()
-            If IsKeyword(KeywordTokenType.L1) Then Return ParseDo()
-            If IsKeyword(KeywordTokenType.L2) Then Return ParsePrefabPrefixLoop(False, KeywordTokenType.L5, "wend")
-            If IsKeyword(KeywordTokenType.L3) Then Return ParsePrefabPrefixLoop(True, KeywordTokenType.L6, "again")
+            ' (Exitable only keeps track of what 'exit' and 'continue' may escape from)
+            If IsKeyword(KeywordTokenType.B1) Then Return Exitable(False, AddressOf ParseBegin)
+            If IsKeyword(KeywordTokenType.C1, KeywordTokenType.C6) Then Return ParseIf()
+            If IsKeyword(KeywordTokenType.S1) Then Return Exitable(False, AddressOf ParseSwitch)
+            If IsKeyword(KeywordTokenType.L1) Then Return Exitable(True, AddressOf ParseDo)
+            If IsKeyword(KeywordTokenType.L2) Then Return Exitable(True, Function() ParsePrefabPrefixLoop(False, KeywordTokenType.L5, "wend"))
+            If IsKeyword(KeywordTokenType.L3) Then Return Exitable(True, Function() ParsePrefabPrefixLoop(True, KeywordTokenType.L6, "again"))
+            If IsKeyword(KeywordTokenType.F1, KeywordTokenType.F2) Then Return Exitable(True, AddressOf ParseFor)
+            If IsKeyword(KeywordTokenType.F3) Then Return Exitable(True, AddressOf ParseRepeat)
+            If IsKeyword(KeywordTokenType.T1) Then Return Exitable(False, AddressOf ParseTry)
+            If IsKeyword(KeywordTokenType.R1) Then Return Exitable(False, AddressOf ParseHire)
+            If IsKeyword(KeywordTokenType.R3) Then Return Exitable(False, AddressOf ParseOpen)
+            If IsKeyword(KeywordTokenType.R5) Then Return Exitable(False, AddressOf ParseLock)
+            If IsKeyword(KeywordTokenType.J1) Then Return ParseThrow(inline)
+            If IsKeyword(KeywordTokenType.J2) Then Return ParseWhenever(inline)
+            If IsKeyword(KeywordTokenType.J3) Then Return ParseGoto(inline)
+            If IsKeyword(KeywordTokenType.J4, KeywordTokenType.J5, KeywordTokenType.J6) Then Return ParseKeywordStatement(CType(curr.Unbox.Key, KeywordTokenType), inline)
+            ' a closer that reaches here has no block around it, i.e. at the top level
+            If IsKeyword(KeywordTokenType.B2) Then Return ParseKeywordStatement(KeywordTokenType.B2, inline)
+            If IsKeyword(KeywordTokenType.S2, KeywordTokenType.S3) Then
+                Throw New CaseOutsideSwitchSyntaxError(curr.Line, curr.Column, curr.Unbox.Value)
+            End If
             If IsKeyword(KeywordTokenType.D1) Then Return ParseLet(inline)
             If IsKeyword(KeywordTokenType.D2) Then Return ParseDef(inline)
             If IsKeyword(KeywordTokenType.A1) Then Return ParsePrint(inline)
 
             Dim start As Token = curr
             Dim expr As INode = ParseExpression()
+
+            ' a name followed by 'here' is a label, which no expression statement can be
+            If TypeOf expr Is IdentifierLeaf AndAlso IsWord("here") Then
+                _adv()
+                ExpectStatementEnd(inline)
+                Return New LabelBranch(DirectCast(expr, IdentifierLeaf))
+            End If
+
             If Not IsStatementExpression(expr) Then Throw New NotStatementSyntaxError(start.Line, start.Column, Array.Empty(Of String))
-            If Not (inline AndAlso (IsKeyword(KeywordTokenType.C3) OrElse IsKeyword(KeywordTokenType.C4))) Then ExpectSemicolon()
+            ExpectStatementEnd(inline)
 
             Return New ExpressionStatementBranch(expr)
         End Function
@@ -543,7 +573,7 @@ Partial Public Module Interpreter
         End Function
 
         ''' <summary>
-        ''' Inline = ';' | If | Expression ( ';' | &lt;next is 'elif' or 'else'&gt; )
+        ''' Inline = ';' | If | Expression ( ';' | &lt;next is 'elseif', 'elseunless' or 'else'&gt; )
         ''' </summary>
         ''' <remarks>
         ''' Wrapped in a <see cref="BlockBranch"/> so every body has the same shape (empty for a lone ';').
@@ -556,7 +586,7 @@ Partial Public Module Interpreter
         End Function
 
         ''' <summary>
-        ''' Block = { Statement }, up to (not including) 'elif', 'else', 'end' or end of file.
+        ''' Block = { Statement }, up to (not including) one of the stop keywords or end of file.
         ''' </summary>
         ''' <param name="stops">The keywords this block's construct ends it with. A terminator that
         ''' belongs to some other construct is not in here, so it reaches the expression parser and

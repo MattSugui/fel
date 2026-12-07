@@ -38,3 +38,9 @@
 2`NotVariableSyntaxError`'{0}': this is not a variable where the type can be determined on runtime. Add a type.
 1`NonZeroWarning`The domain of this operation requires that this value be nonzero. If this is intentional (e.g., to invoke LB0019), you can ignore this warning.
 2`NonZeroError`The domain of this operation requires that this value be nonzero. In this context, even intentional traps like these are not allowed. Change this into a runtime zero.
+2`CaseOutsideSwitchSyntaxError`'{0}' labels can only appear directly inside a switch block.
+2`ContinueOutsideLoopSyntaxError`'continue' can only be used inside a loop.
+2`ExitOutsideBlockSyntaxError`'exit' has no enclosing block to escape from. To stop the whole programme, use 'end'.
+2`MisplacedOtherwiseSyntaxError`'otherwise' can only appear once, and no case may follow it.
+2`StrictNoDirectionSyntaxError`In this context, a counting loop must say whether it counts 'up' or 'down'.
+1`NegativeStepWarning`A negative step combined with '{0}' counts the opposite way. Drop the direction to avoid confusion.

@@ -313,7 +313,12 @@ Partial Public Module Interpreter
         {1, "condition"},
         {2, "while loop"},
         {3, "for loop"},
-        {4, "declaration"}
+        {4, "declaration"},
+        {5, "action"},
+        {6, "switch"},
+        {7, "try"},
+        {8, "resource scope"},
+        {9, "jump"}
     }
 
     ''' <summary>

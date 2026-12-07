@@ -43,7 +43,13 @@ Friend Partial Class MarthaClient
             new MessageEventArgs(code:= 36, message:= "'{0}': this is not a variable where the value can be nothing at compiletime. An expression should be here.", type:= MessageType.Error),
             new MessageEventArgs(code:= 37, message:= "'{0}': this is not a variable where the type can be determined on runtime. Add a type.", type:= MessageType.Error),
             new MessageEventArgs(code:= 38, message:= "The domain of this operation requires that this value be nonzero. If this is intentional (e.g., to invoke LB0019), you can ignore this warning.", type:= MessageType.Warning),
-            new MessageEventArgs(code:= 39, message:= "The domain of this operation requires that this value be nonzero. In this context, even intentional traps like these are not allowed. Change this into a runtime zero.", type:= MessageType.Error)
+            new MessageEventArgs(code:= 39, message:= "The domain of this operation requires that this value be nonzero. In this context, even intentional traps like these are not allowed. Change this into a runtime zero.", type:= MessageType.Error),
+            new MessageEventArgs(code:= 40, message:= "'{0}' labels can only appear directly inside a switch block.", type:= MessageType.Error),
+            new MessageEventArgs(code:= 41, message:= "'continue' can only be used inside a loop.", type:= MessageType.Error),
+            new MessageEventArgs(code:= 42, message:= "'exit' has no enclosing block to escape from. To stop the whole programme, use 'end'.", type:= MessageType.Error),
+            new MessageEventArgs(code:= 43, message:= "'otherwise' can only appear once, and no case may follow it.", type:= MessageType.Error),
+            new MessageEventArgs(code:= 44, message:= "In this context, a counting loop must say whether it counts 'up' or 'down'.", type:= MessageType.Error),
+            new MessageEventArgs(code:= 45, message:= "A negative step combined with '{0}' counts the opposite way. Drop the direction to avoid confusion.", type:= MessageType.Warning)
         }.ToArray
     End Sub
 
@@ -730,6 +736,96 @@ Friend Partial Class MarthaClient
         ''' <param name="args">Parameter arguments.</param>
         Public Sub New(ln as Integer, cl as Integer, ParamArray args As String())
             MyBase.New(38, ln, cl, args)
+        End Sub
+    End Class
+
+    ''' <summary>
+    ''' &quot;'{0}' labels can only appear directly inside a switch block.&quot; (error code YC0040).
+    ''' </summary>
+    Public NotInheritable Class CaseOutsideSwitchSyntaxError : Inherits InterpreterError
+        ''' <summary>
+        ''' &quot;'{0}' labels can only appear directly inside a switch block.&quot; (error code YC0040).
+        ''' </summary>
+        ''' <param name="ln">The line where the erroneous token came from.</param>
+        ''' <param name="cl">The column on the line where the erroneous token came from.</param>
+        ''' <param name="args">Parameter arguments.</param>
+        Public Sub New(ln as Integer, cl as Integer, ParamArray args As String())
+            MyBase.New(40, ln, cl, args)
+        End Sub
+    End Class
+
+    ''' <summary>
+    ''' &quot;'continue' can only be used inside a loop.&quot; (error code YC0041).
+    ''' </summary>
+    Public NotInheritable Class ContinueOutsideLoopSyntaxError : Inherits InterpreterError
+        ''' <summary>
+        ''' &quot;'continue' can only be used inside a loop.&quot; (error code YC0041).
+        ''' </summary>
+        ''' <param name="ln">The line where the erroneous token came from.</param>
+        ''' <param name="cl">The column on the line where the erroneous token came from.</param>
+        ''' <param name="args">Parameter arguments.</param>
+        Public Sub New(ln as Integer, cl as Integer, ParamArray args As String())
+            MyBase.New(41, ln, cl, args)
+        End Sub
+    End Class
+
+    ''' <summary>
+    ''' &quot;'exit' has no enclosing block to escape from. To stop the whole programme, use 'end'.&quot; (error code YC0042).
+    ''' </summary>
+    Public NotInheritable Class ExitOutsideBlockSyntaxError : Inherits InterpreterError
+        ''' <summary>
+        ''' &quot;'exit' has no enclosing block to escape from. To stop the whole programme, use 'end'.&quot; (error code YC0042).
+        ''' </summary>
+        ''' <param name="ln">The line where the erroneous token came from.</param>
+        ''' <param name="cl">The column on the line where the erroneous token came from.</param>
+        ''' <param name="args">Parameter arguments.</param>
+        Public Sub New(ln as Integer, cl as Integer, ParamArray args As String())
+            MyBase.New(42, ln, cl, args)
+        End Sub
+    End Class
+
+    ''' <summary>
+    ''' &quot;'otherwise' can only appear once, and no case may follow it.&quot; (error code YC0043).
+    ''' </summary>
+    Public NotInheritable Class MisplacedOtherwiseSyntaxError : Inherits InterpreterError
+        ''' <summary>
+        ''' &quot;'otherwise' can only appear once, and no case may follow it.&quot; (error code YC0043).
+        ''' </summary>
+        ''' <param name="ln">The line where the erroneous token came from.</param>
+        ''' <param name="cl">The column on the line where the erroneous token came from.</param>
+        ''' <param name="args">Parameter arguments.</param>
+        Public Sub New(ln as Integer, cl as Integer, ParamArray args As String())
+            MyBase.New(43, ln, cl, args)
+        End Sub
+    End Class
+
+    ''' <summary>
+    ''' &quot;In this context, a counting loop must say whether it counts 'up' or 'down'.&quot; (error code YC0044).
+    ''' </summary>
+    Public NotInheritable Class StrictNoDirectionSyntaxError : Inherits InterpreterError
+        ''' <summary>
+        ''' &quot;In this context, a counting loop must say whether it counts 'up' or 'down'.&quot; (error code YC0044).
+        ''' </summary>
+        ''' <param name="ln">The line where the erroneous token came from.</param>
+        ''' <param name="cl">The column on the line where the erroneous token came from.</param>
+        ''' <param name="args">Parameter arguments.</param>
+        Public Sub New(ln as Integer, cl as Integer, ParamArray args As String())
+            MyBase.New(44, ln, cl, args)
+        End Sub
+    End Class
+
+    ''' <summary>
+    ''' &quot;A negative step combined with '{0}' counts the opposite way. Drop the direction to avoid confusion.&quot; (warning code YC0045).
+    ''' </summary>
+    Public NotInheritable Class NegativeStepWarning : Inherits InterpreterWarning
+        ''' <summary>
+        ''' &quot;A negative step combined with '{0}' counts the opposite way. Drop the direction to avoid confusion.&quot; (warning code YC0045).
+        ''' </summary>
+        ''' <param name="ln">The line where the diabolical token came from.</param>
+        ''' <param name="cl">The column on the line where the diabolical token came from.</param>
+        ''' <param name="args">Parameter arguments.</param>
+        Public Sub New(ln as Integer, cl as Integer, ParamArray args As String())
+            MyBase.New(45, ln, cl, args)
         End Sub
     End Class
 End Class

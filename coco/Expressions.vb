@@ -199,6 +199,11 @@ Partial Public Module Interpreter
         ''' Contextual words: identifiers that mean something only inside these constructs.
         ''' </summary>
         Private Function IsWord(word As String) As Boolean
+            ' Words such as 'on', 'switch' and 'otherwise' are also construct keywords now, but the
+            ' expression grammar still spells them the same way, so keyword tokens match by their word too.
+            If curr.Type = TokenType.Keyword Then
+                Return String.Equals(curr.Unbox.Value, word, StringComparison.OrdinalIgnoreCase)
+            End If
             Return curr.Type = TokenType.Identifier AndAlso
                 String.Equals(curr.Value, word, StringComparison.OrdinalIgnoreCase)
         End Function

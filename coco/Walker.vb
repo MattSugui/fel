@@ -277,12 +277,13 @@ Partial Public Module Interpreter
         Private Function Conditionally(node As Parser.IfStatementBranch) As IR.Stmt
             Dim pos As IR.Pos = PositionOf(node.Condition)
             Dim cond As IR.Expr = Condition(node.Condition)
+            If node.Negative Then cond = Negated(cond) ' 'unless x' is 'if not x'
             Dim whenTrue As FSharpList(Of IR.Stmt) = Block(node.Body)
             Dim whenFalse As FSharpOption(Of FSharpList(Of IR.Stmt)) = Nothing
 
             If TypeOf node.Alternative Is Parser.BlockBranch Then
                 whenFalse = FSharpOption(Of FSharpList(Of IR.Stmt)).Some(Block(DirectCast(node.Alternative, Parser.BlockBranch)))
-            ElseIf node.Alternative IsNot Nothing Then ' elif: a nested If inside the else block
+            ElseIf node.Alternative IsNot Nothing Then ' elseif/elseunless: a nested If inside the else block
                 Dim nested As IR.Stmt() = {Statement(node.Alternative)}
                 whenFalse = FSharpOption(Of FSharpList(Of IR.Stmt)).Some(ListModule.OfSeq(Of IR.Stmt)(nested))
             End If
