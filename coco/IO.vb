@@ -36,7 +36,7 @@ Partial Public Module Program
             End Select
         ElseIf String.IsNullOrWhiteSpace(info) Then : Return 0
         Else
-            lexer = New Parser(New Lexer(info)).Parse
+            lexer = New Walker().Walk(New Parser(New Lexer(info)).Parse())
         End If
 
         __c()
