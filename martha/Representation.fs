@@ -30,6 +30,10 @@ type Ty =
     | TUnit
     | TTuple of Ty list
     | TCollection of Ty
+    /// A type that only the host knows, such as a stream or an exception, identified by its name.
+    /// The representation cannot look inside it; it can only be created by host functions,
+    /// compared and passed around, which is all `hire`, `lock in` and `throw` need.
+    | TNamed of name: string
     /// Placeholder after a type error, so lowering can carry on and report more than one.
     | TError
  
@@ -65,6 +69,7 @@ module Ty =
             | TUnit -> "unit"
             | TTuple ts -> "(" + String.Join(", ", ts |> List.map go) + ")"
             | TCollection e -> "[" + go e + "]"
+            | TNamed n -> n
             | TError -> "<error>"
         go t
  
@@ -156,6 +161,27 @@ and ExprKind =
     /// Left behind where lowering failed, so the rest of the tree is still usable.
     | ErrorExpr
  
+/// What a `catch`, `on`, `throw` or `whenever` points at.
+type ErrorKind =
+    /// An exception type, by name, as written (possibly dotted).
+    | ExceptionNamed of name: string
+    /// A runtime error of the machine, by its number (`catch 19:` is division by zero).
+    | RuntimeErrorNumber of number: int
+
+/// What an `open` statement opens its stream for.
+type StreamMode =
+    | Reading
+    | Writing
+
+/// What a `whenever` statement does when the error happens.
+type WheneverAction =
+    /// Throw it back up. The whole method behaves as if wrapped in a try.
+    | Bubble
+    /// Close the method, as `Bubble` does but without rethrowing.
+    | ExitMethod
+    /// Carry on with the next statement, as if every statement had its own try.
+    | ResumeNext
+
 type Stmt =
     { SKind: StmtKind
       SPos: Pos }
@@ -164,7 +190,7 @@ and StmtKind =
     | ExprStmt of Expr
     /// Introduces a symbol, optionally initialised. (The parser has no declarations yet.)
     | Declare of Symbol * Expr option
-    /// `elif` is a nested If inside the else block.
+    /// `elseif` and `elseunless` are a nested If inside the else block; `unless x` is `If (not x)`.
     | If of cond: Expr * thenBlock: Block * elseBlock: Block option
     /// Tests before each pass: `while x:` and (negated) `until x:`.
     | While of cond: Expr * body: Block
@@ -174,9 +200,82 @@ and StmtKind =
     | Loop of body: Block
     /// A bare `begin: ... end;` block.
     | BlockStmt of Block
+    /// Evaluates the subject once, then runs the body of the first case that matches it, if any,
+    /// else the otherwise block. Control never falls through into the next case.
+    | Switch of subject: Expr * cases: SwitchCase list * otherwise: Block option
+    /// Counting loop. The counter is set to `start` first (if there is one), then each pass runs
+    /// while it has not gone past `limit` (inclusive): `counter <= limit` when ascending,
+    /// `counter >= limit` when descending. After each pass the counter moves by `step` (1 if
+    /// there is none) in the direction of the loop. A constant negative step has already been
+    /// folded into `descending` by lowering; a step that is only known at runtime is trusted to
+    /// be positive. The counter is a Declare in front of the loop when the loop made it up.
+    | For of counter: Symbol * start: Expr option * limit: Expr * step: Expr option * descending: bool * body: Block
+    /// Runs the body once for every element of the collection (or character of the string),
+    /// with `item` holding it. Elements convert implicitly to the type of `item`.
+    | ForEach of item: Symbol * source: Expr * body: Block
+    /// Runs the body; if it throws something a catch clause names (the first that does, and whose
+    /// filter, if any, is true), runs that clause; the cleanup block runs last whatever happened.
+    | Try of body: Block * catches: CatchClause list * cleanup: Block option
+    /// Evaluates the initialiser, runs the body with the symbol bound to the result, then disposes it.
+    | Hire of symbol: Symbol * init: Expr * body: Block
+    /// Opens a stream on the path for the length of the body.
+    | Open of path: Expr * mode: StreamMode * body: Block
+    /// Holds a mutex on the target for the length of the body.
+    | Lock of target: Expr * body: Block
+    /// Throws. The message and the collection that fills its placeholders are optional.
+    | Throw of ThrowTarget * message: Expr option * values: Expr option
+    /// Visual Basic-style error handling for what follows. See `WheneverAction`.
+    | Whenever of ErrorKind * WheneverAction
+    /// A place `Goto` can jump to. Unique in a program.
+    | Label of name: string
+    | Goto of GotoTarget
+    /// Leaves the innermost enclosing loop, switch, try, hire, open, lock or bare block.
+    /// (Never an `If`.) Source: `exit;`.
+    | Break
+    /// Skips to the next pass of the innermost enclosing loop.
+    | Continue
+    /// Drops into the shell or machine code monitor. Source: `pause;`.
+    | Pause
+    /// Ends execution altogether. Source: a lone `end;`.
+    | Halt
     | ErrorStmt
- 
+
 and Block = Stmt list
+
+/// One arm of a `Switch`. At least one of the value and the guard is there: `case v:`,
+/// `case v when g:` or `case when g:`.
+and SwitchCase =
+    { CaseValue: Expr option
+      CaseGuard: Expr option
+      CaseBody: Block }
+
+/// One arm of a `Try`.
+and CatchClause =
+    {
+      /// What it catches.
+      Catches: ErrorKind
+      /// The contextual items (`message`, `trace`) the body can use. Empty for `on`, which drops them.
+      Context: Symbol list
+      /// The `as` condition, if any; it can use the context.
+      Filter: Expr option
+      /// What runs when this clause catches something.
+      Handler: Block
+    }
+
+and ThrowTarget =
+    /// A bare `throw;`, which throws the exception of the enclosing catch again.
+    | Rethrow
+    /// Throws a new exception of this type (or runtime error), as in `throw some X;` and `throw 19;`.
+    | Raise of ErrorKind
+    /// Throws an exception object that already exists.
+    | RaiseValue of Expr
+
+and GotoTarget =
+    | ToLabel of name: string
+    /// `goto case v;`: jumps to the case of the enclosing switch that has this value.
+    | ToCase of Expr
+    /// `goto otherwise;`
+    | ToOtherwise
  
 type Program =
     { Body: Block
@@ -246,6 +345,11 @@ module Printer =
         | CString s -> "\"" + s + "\""
         | CUnit -> "()"
  
+    let errorKindText kind =
+        match kind with
+        | ExceptionNamed name -> name
+        | RuntimeErrorNumber n -> sprintf "runtime error %d" n
+
     let private line (sb: StringBuilder) depth (text: string) =
         sb.Append(' ', depth * 2).AppendLine(text) |> ignore
  
@@ -295,6 +399,76 @@ module Printer =
             pExpr sb (depth + 1) c
         | Loop body -> pBlock sb depth "Loop" body
         | BlockStmt b -> pBlock sb depth "Block" b
+        | Switch (subject, cases, otherwise) ->
+            line sb depth "Switch"
+            pExpr sb (depth + 1) subject
+            for c in cases do
+                line sb (depth + 1) "case"
+                c.CaseValue |> Option.iter (pExpr sb (depth + 2))
+                (match c.CaseGuard with
+                 | Some g ->
+                     line sb (depth + 2) "when"
+                     pExpr sb (depth + 3) g
+                 | None -> ())
+                pBlock sb (depth + 2) "body" c.CaseBody
+            otherwise |> Option.iter (pBlock sb (depth + 1) "otherwise")
+        | For (counter, start, limit, step, descending, body) ->
+            line sb depth (sprintf "For %s#%d : %s %s" counter.Name counter.Id (Ty.name counter.Type) (if descending then "descending" else "ascending"))
+            start |> Option.iter (fun e -> line sb (depth + 1) "from"; pExpr sb (depth + 2) e)
+            line sb (depth + 1) "to"
+            pExpr sb (depth + 2) limit
+            step |> Option.iter (fun e -> line sb (depth + 1) "step"; pExpr sb (depth + 2) e)
+            pBlock sb (depth + 1) "body" body
+        | ForEach (item, source, body) ->
+            line sb depth (sprintf "ForEach %s#%d : %s" item.Name item.Id (Ty.name item.Type))
+            pExpr sb (depth + 1) source
+            pBlock sb (depth + 1) "body" body
+        | Try (body, catches, cleanup) ->
+            line sb depth "Try"
+            pBlock sb (depth + 1) "body" body
+            for c in catches do
+                line sb (depth + 1) ("catch " + errorKindText c.Catches)
+                for sym in c.Context do
+                    line sb (depth + 2) (sprintf "context %s#%d : %s" sym.Name sym.Id (Ty.name sym.Type))
+                c.Filter |> Option.iter (fun e -> line sb (depth + 2) "as"; pExpr sb (depth + 3) e)
+                pBlock sb (depth + 2) "handler" c.Handler
+            cleanup |> Option.iter (pBlock sb (depth + 1) "finally")
+        | Hire (sym, init, body) ->
+            line sb depth (sprintf "Hire %s#%d : %s" sym.Name sym.Id (Ty.name sym.Type))
+            pExpr sb (depth + 1) init
+            pBlock sb (depth + 1) "body" body
+        | Open (path, mode, body) ->
+            line sb depth (sprintf "Open for %s" (match mode with Reading -> "reading" | Writing -> "writing"))
+            pExpr sb (depth + 1) path
+            pBlock sb (depth + 1) "body" body
+        | Lock (target, body) ->
+            line sb depth "Lock"
+            pExpr sb (depth + 1) target
+            pBlock sb (depth + 1) "body" body
+        | Throw (target, message, values) ->
+            (match target with
+             | Rethrow -> line sb depth "Throw (again)"
+             | Raise kind -> line sb depth ("Throw " + errorKindText kind)
+             | RaiseValue e ->
+                 line sb depth "Throw"
+                 pExpr sb (depth + 1) e)
+            message |> Option.iter (fun e -> line sb (depth + 1) "message"; pExpr sb (depth + 2) e)
+            values |> Option.iter (fun e -> line sb (depth + 1) "with"; pExpr sb (depth + 2) e)
+        | Whenever (kind, action) ->
+            let what = match action with Bubble -> "bubble" | ExitMethod -> "exit" | ResumeNext -> "resume"
+            line sb depth (sprintf "Whenever %s %s" (errorKindText kind) what)
+        | Label name -> line sb depth ("Label " + name)
+        | Goto target ->
+            (match target with
+             | ToLabel name -> line sb depth ("Goto " + name)
+             | ToCase e ->
+                 line sb depth "Goto case"
+                 pExpr sb (depth + 1) e
+             | ToOtherwise -> line sb depth "Goto otherwise")
+        | Break -> line sb depth "Break"
+        | Continue -> line sb depth "Continue"
+        | Pause -> line sb depth "Pause"
+        | Halt -> line sb depth "Halt"
         | ErrorStmt -> line sb depth "ERROR"
  
     let expr (e: Expr) =

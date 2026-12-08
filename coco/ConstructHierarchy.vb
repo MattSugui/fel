@@ -887,7 +887,13 @@ Partial Public Module Interpreter
         ''' <remarks>
         ''' With no <see cref="Target"/> at all, this rethrows the exception of the enclosing catch.
         ''' </remarks>
-        Public NotInheritable Class ThrowBranch : Implements IParentNode
+        Public NotInheritable Class ThrowBranch : Implements IParentNode, IPositioned
+            ''' <summary>The source line of the <c>throw</c> keyword.</summary>
+            Public ReadOnly Property Line As Integer Implements IPositioned.Line
+
+            ''' <summary>The source column of the <c>throw</c> keyword.</summary>
+            Public ReadOnly Property Column As Integer Implements IPositioned.Column
+
             ''' <summary>
             ''' The exception or runtime error number, or <see langword="Nothing"/>.
             ''' </summary>
@@ -906,8 +912,9 @@ Partial Public Module Interpreter
             ''' <summary>
             ''' Initialises a new <see cref="ThrowBranch"/>.
             ''' </summary>
-            Public Sub New(target As INode, message As INode, values As INode)
+            Public Sub New(target As INode, message As INode, values As INode, line As Integer, column As Integer)
                 Me.Target = target : Me.Message = message : Me.Values = values
+                Me.Line = line : Me.Column = column
             End Sub
 
             Private ReadOnly Property Children As IEnumerable(Of INode) Implements IParentNode.Children
@@ -999,7 +1006,13 @@ Partial Public Module Interpreter
         ''' <summary>
         ''' A jump. (goto name; / goto case value; / goto otherwise;)
         ''' </summary>
-        Public NotInheritable Class GotoBranch : Implements IParentNode
+        Public NotInheritable Class GotoBranch : Implements IParentNode, IPositioned
+            ''' <summary>The source line of the <c>goto</c> keyword.</summary>
+            Public ReadOnly Property Line As Integer Implements IPositioned.Line
+
+            ''' <summary>The source column of the <c>goto</c> keyword.</summary>
+            Public ReadOnly Property Column As Integer Implements IPositioned.Column
+
             ''' <summary>
             ''' The kind of destination.
             ''' </summary>
@@ -1013,8 +1026,9 @@ Partial Public Module Interpreter
             ''' <summary>
             ''' Initialises a new <see cref="GotoBranch"/>.
             ''' </summary>
-            Public Sub New(kind As GotoKind, target As INode)
+            Public Sub New(kind As GotoKind, target As INode, line As Integer, column As Integer)
                 Me.Kind = kind : Me.Target = target
+                Me.Line = line : Me.Column = column
             End Sub
 
             Private ReadOnly Property Children As IEnumerable(Of INode) Implements IParentNode.Children
@@ -1027,9 +1041,30 @@ Partial Public Module Interpreter
         End Class
 
         ''' <summary>
+        ''' A branch that knows where it started, for statements that have no leaf to borrow a
+        ''' position from.
+        ''' </summary>
+        Public Interface IPositioned
+            ''' <summary>The source line.</summary>
+            ReadOnly Property Line As Integer
+            ''' <summary>The source column.</summary>
+            ReadOnly Property Column As Integer
+        End Interface
+
+        ''' <summary>
         ''' A statement that is nothing but a keyword. (continue; / exit; / end; / pause;)
         ''' </summary>
-        Public MustInherit Class KeywordStatementBranch : Implements IParentNode
+        Public MustInherit Class KeywordStatementBranch : Implements IParentNode, IPositioned
+            ''' <summary>The source line of the keyword.</summary>
+            Public ReadOnly Property Line As Integer Implements IPositioned.Line
+
+            ''' <summary>The source column of the keyword.</summary>
+            Public ReadOnly Property Column As Integer Implements IPositioned.Column
+
+            Protected Sub New(line As Integer, column As Integer)
+                Me.Line = line : Me.Column = column
+            End Sub
+
             Private ReadOnly Property Children As IEnumerable(Of INode) Implements IParentNode.Children
                 Get
                     Return Array.Empty(Of INode)()
@@ -1040,21 +1075,37 @@ Partial Public Module Interpreter
         ''' <summary>continue;</summary>
         Public NotInheritable Class ContinueBranch
             Inherits KeywordStatementBranch
+
+            Public Sub New(line As Integer, column As Integer)
+                MyBase.New(line, column)
+            End Sub
         End Class
 
         ''' <summary>exit;</summary>
         Public NotInheritable Class ExitBranch
             Inherits KeywordStatementBranch
+
+            Public Sub New(line As Integer, column As Integer)
+                MyBase.New(line, column)
+            End Sub
         End Class
 
         ''' <summary>end; (stops execution altogether)</summary>
         Public NotInheritable Class EndBranch
             Inherits KeywordStatementBranch
+
+            Public Sub New(line As Integer, column As Integer)
+                MyBase.New(line, column)
+            End Sub
         End Class
 
         ''' <summary>pause;</summary>
         Public NotInheritable Class PauseBranch
             Inherits KeywordStatementBranch
+
+            Public Sub New(line As Integer, column As Integer)
+                MyBase.New(line, column)
+            End Sub
         End Class
 #End Region
 
@@ -1533,7 +1584,9 @@ Partial Public Module Interpreter
         ''' Throw = 'throw' [ Expression ] [ String ] [ 'with' Expression ] ';'
         ''' </summary>
         Private Function ParseThrow(inline As Boolean) As INode
-            _chkstk() : _adv() ' 'throw'
+            _chkstk()
+            Dim at As Token = curr
+            _adv() ' 'throw'
             Dim target As INode = Nothing, message As INode = Nothing, values As INode = Nothing
 
             ' a bare 'throw;' rethrows, and a leading string is the message of a bare throw
@@ -1548,7 +1601,7 @@ Partial Public Module Interpreter
             End If
 
             ExpectStatementEnd(inline)
-            Return New ThrowBranch(target, message, values)
+            Return New ThrowBranch(target, message, values, at.Line, at.Column)
         End Function
 
         ''' <summary>
@@ -1578,7 +1631,9 @@ Partial Public Module Interpreter
         ''' Goto = 'goto' ( Identifier | 'case' Expression | 'otherwise' ) ';'
         ''' </summary>
         Private Function ParseGoto(inline As Boolean) As INode
-            _chkstk() : _adv() ' 'goto'
+            _chkstk()
+            Dim at As Token = curr
+            _adv() ' 'goto'
             Dim kind As GotoKind, target As INode = Nothing
 
             If IsKeyword(KeywordTokenType.S2) Then
@@ -1597,7 +1652,7 @@ Partial Public Module Interpreter
             End If
 
             ExpectStatementEnd(inline)
-            Return New GotoBranch(kind, target)
+            Return New GotoBranch(kind, target, at.Line, at.Column)
         End Function
 
         ''' <summary>
@@ -1615,10 +1670,10 @@ Partial Public Module Interpreter
             ExpectStatementEnd(inline)
 
             Select Case kind
-                Case KeywordTokenType.J4 : Return New ContinueBranch()
-                Case KeywordTokenType.J5 : Return New ExitBranch()
-                Case KeywordTokenType.J6 : Return New PauseBranch()
-                Case Else : Return New EndBranch()
+                Case KeywordTokenType.J4 : Return New ContinueBranch(at.Line, at.Column)
+                Case KeywordTokenType.J5 : Return New ExitBranch(at.Line, at.Column)
+                Case KeywordTokenType.J6 : Return New PauseBranch(at.Line, at.Column)
+                Case Else : Return New EndBranch(at.Line, at.Column)
             End Select
         End Function
 
