@@ -59,6 +59,28 @@ Partial Public Module Interpreter
         Private nextId As Integer = 1
         Private ReadOnly found As New List(Of WalkerDiagnostic)
 
+        ''' <summary>The subject types of the switches being walked, innermost last.</summary>
+        Private ReadOnly switches As New List(Of IR.Ty)
+        ''' <summary>How many catch clauses the statement being walked is inside of.</summary>
+        Private catchDepth As Integer
+        ''' <summary>The ids of the 'lock in' blocks being walked, outermost first.</summary>
+        Private ReadOnly lockChain As New List(Of Integer)
+        Private nextLock As Integer = 1
+        ''' <summary>Every label so far, with the locks it is inside of.</summary>
+        Private ReadOnly labels As New Dictionary(Of String, Integer())(StringComparer.OrdinalIgnoreCase)
+        ''' <summary>The gotos to a label, which is checked once the whole program is known.</summary>
+        Private ReadOnly jumps As New List(Of PendingJump)
+
+        Private NotInheritable Class PendingJump
+            Public ReadOnly Name As String
+            Public ReadOnly Pos As IR.Pos
+            Public ReadOnly Chain As Integer()
+
+            Public Sub New(name As String, pos As IR.Pos, chain As Integer())
+                Me.Name = name : Me.Pos = pos : Me.Chain = chain
+            End Sub
+        End Class
+
         ''' <summary>
         ''' What the last <see cref="Walk"/> could not lower.
         ''' </summary>
@@ -92,6 +114,8 @@ Partial Public Module Interpreter
         Public Function Walk(tree As INode) As IR.Program
             found.Clear()
             While scopes.Count > 1 : PopScope() : End While
+            switches.Clear() : catchDepth = 0
+            lockChain.Clear() : labels.Clear() : jumps.Clear()
 
             Dim body As New List(Of IR.Stmt)
             Dim root As Parser.ProgramBranch = TryCast(tree, Parser.ProgramBranch)
@@ -102,6 +126,7 @@ Partial Public Module Interpreter
             ElseIf tree IsNot Nothing Then
                 body.Add(Statement(tree))
             End If
+            CheckJumps()
 
             Return New IR.Program(ListModule.OfSeq(Of IR.Stmt)(body), ListModule.OfSeq(Of IR.Symbol)(symbols))
         End Function
@@ -162,6 +187,9 @@ Partial Public Module Interpreter
                     node = DirectCast(node, Parser.UnaryBranch).Left
                 ElseIf TypeOf node Is Parser.Inflorescence Then
                     node = DirectCast(node, Parser.Inflorescence).Items.FirstOrDefault()
+                ElseIf TypeOf node Is Parser.IPositioned Then
+                    Dim at As Parser.IPositioned = DirectCast(node, Parser.IPositioned)
+                    Return New IR.Pos(at.Line, at.Column)
                 ElseIf TypeOf node Is Parser.IParentNode Then
                     node = DirectCast(node, Parser.IParentNode).Children.FirstOrDefault()
                 Else
@@ -201,6 +229,39 @@ Partial Public Module Interpreter
 
                 Case TypeOf node Is Parser.BlockBranch
                     Return MakeStmt(IR.StmtKind.NewBlockStmt(Block(DirectCast(node, Parser.BlockBranch))), pos)
+
+                Case TypeOf node Is Parser.SwitchStatementBranch
+                    Return Switching(DirectCast(node, Parser.SwitchStatementBranch))
+                Case TypeOf node Is Parser.ForToBranch
+                    Return Counting(DirectCast(node, Parser.ForToBranch))
+                Case TypeOf node Is Parser.ForEachBranch
+                    Return Visiting(DirectCast(node, Parser.ForEachBranch))
+                Case TypeOf node Is Parser.RepeatBranch
+                    Return Repeating(DirectCast(node, Parser.RepeatBranch))
+                Case TypeOf node Is Parser.TryStatementBranch
+                    Return Trying(DirectCast(node, Parser.TryStatementBranch))
+                Case TypeOf node Is Parser.HireBranch
+                    Return Hiring(DirectCast(node, Parser.HireBranch))
+                Case TypeOf node Is Parser.OpenBranch
+                    Return Opening(DirectCast(node, Parser.OpenBranch))
+                Case TypeOf node Is Parser.LockBranch
+                    Return Locking(DirectCast(node, Parser.LockBranch))
+                Case TypeOf node Is Parser.ThrowBranch
+                    Return Throwing(DirectCast(node, Parser.ThrowBranch))
+                Case TypeOf node Is Parser.WheneverBranch
+                    Return Whenever(DirectCast(node, Parser.WheneverBranch))
+                Case TypeOf node Is Parser.LabelBranch
+                    Return Labelling(DirectCast(node, Parser.LabelBranch))
+                Case TypeOf node Is Parser.GotoBranch
+                    Return Jumping(DirectCast(node, Parser.GotoBranch))
+                Case TypeOf node Is Parser.ExitBranch
+                    Return MakeStmt(IR.StmtKind.Break, pos)
+                Case TypeOf node Is Parser.ContinueBranch
+                    Return MakeStmt(IR.StmtKind.Continue, pos)
+                Case TypeOf node Is Parser.PauseBranch
+                    Return MakeStmt(IR.StmtKind.Pause, pos)
+                Case TypeOf node Is Parser.EndBranch
+                    Return MakeStmt(IR.StmtKind.Halt, pos)
 
                 Case TypeOf node Is Parser.PrintBranch
                     Expression(DirectCast(node, Parser.PrintBranch).Value) ' still check the operand
@@ -317,6 +378,501 @@ Partial Public Module Interpreter
         Private Shared Function Negated(e As IR.Expr) As IR.Expr
             ' keeps kleenean conditions kleenean, so 'not maybe' is left to the backend
             Return Make(IR.ExprKind.NewUnary(IR.UnaryOp.LogicalNot, e), e.Type, e.Pos)
+        End Function
+#End Region
+#Region "Constructs"
+        Private Shared Function Opt(Of T)(value As T) As FSharpOption(Of T)
+            Return FSharpOption(Of T).Some(value)
+        End Function
+
+        ''' <summary>
+        ''' Reports a problem with a whole statement and gives back its placeholder.
+        ''' </summary>
+        Private Function Spoiled(pos As IR.Pos, message As String) As IR.Stmt
+            Report(pos, message)
+            Return MakeStmt(IR.StmtKind.ErrorStmt, pos)
+        End Function
+
+        ''' <summary>
+        ''' Whether two values of this type can be told equal, as a switch needs.
+        ''' </summary>
+        Private Shared Function Comparable(type As IR.Ty) As Boolean
+            Return IR.TyModule.isNumeric(type) OrElse IR.TyModule.isBooleanLike(type) OrElse type.IsTChar OrElse type.IsTString
+        End Function
+
+        ''' <summary>
+        ''' switch x: case a: ... case b when c: ... otherwise: ... merge;
+        ''' </summary>
+        Private Function Switching(node As Parser.SwitchStatementBranch) As IR.Stmt
+            Dim pos As IR.Pos = PositionOf(node)
+            Dim subject As IR.Expr = Expression(node.Subject)
+            If Not subject.Type.IsTError AndAlso Not Comparable(subject.Type) Then
+                Report(subject.Pos, $"Cannot switch on {IR.TyModule.name(subject.Type)}.")
+                subject = Broken(subject.Pos)
+            End If
+
+            switches.Add(subject.Type) ' for 'goto case'
+            Dim arms As New List(Of IR.SwitchCase)
+            For Each c As Parser.CaseBranch In node.Cases
+                Dim value As FSharpOption(Of IR.Expr) = Nothing
+                Dim guard As FSharpOption(Of IR.Expr) = Nothing
+                ' a case value is converted to the subject's type, so it has to fit there
+                If c.Value IsNot Nothing Then value = Opt(Coerce(Expression(c.Value), subject.Type))
+                If c.Guard IsNot Nothing Then guard = Opt(Condition(c.Guard))
+                arms.Add(New IR.SwitchCase(value, guard, Block(c.Body)))
+            Next
+
+            Dim fallback As FSharpOption(Of FSharpList(Of IR.Stmt)) = Nothing
+            If node.Otherwise IsNot Nothing Then fallback = Opt(Block(node.Otherwise))
+            switches.RemoveAt(switches.Count - 1)
+
+            Return MakeStmt(IR.StmtKind.NewSwitch(subject, ListModule.OfSeq(Of IR.SwitchCase)(arms), fallback), pos)
+        End Function
+
+        ''' <summary>
+        ''' for x := a [step s] [up|down] to b: ... next;
+        ''' </summary>
+        Private Function Counting(node As Parser.ForToBranch) As IR.Stmt
+            PushScope() ' the counter belongs to the loop if the loop makes it up
+            Dim result As IR.Stmt = CountingIn(node)
+            PopScope()
+            Return result
+        End Function
+
+        Private Function CountingIn(node As Parser.ForToBranch) As IR.Stmt
+            Dim pos As IR.Pos = PositionOf(node.Counter)
+            Dim counter As IR.Symbol = Nothing
+            Dim start As IR.Expr = Nothing
+            Dim fresh As Boolean = False
+
+            Dim assign As Parser.IBranch = TryCast(node.Counter, Parser.IBranch)
+            If assign IsNot Nothing AndAlso assign.Type = OperatorTokenType.Assignment Then
+                Dim target As IdentifierLeaf = TryCast(DirectCast(node.Counter, Parser.BinaryBranch).Left, IdentifierLeaf)
+                If target Is Nothing Then Return Spoiled(pos, "The counter of a for loop must be a name.")
+
+                start = Expression(DirectCast(node.Counter, Parser.BinaryBranch).Right) ' before the name enters scope
+                counter = Lookup(target.Value)
+                If counter Is Nothing Then
+                    counter = NewSymbol(target.Value, start.Type)
+                    scopes(scopes.Count - 1)(target.Value) = counter
+                    fresh = True
+                Else
+                    start = Coerce(start, counter.Type)
+                End If
+            Else
+                Dim named As IdentifierLeaf = TryCast(node.Counter, IdentifierLeaf)
+                If named Is Nothing Then Return Spoiled(pos, "The counter of a for loop must be a name or an assignment to one.")
+                counter = Lookup(named.Value)
+                If counter Is Nothing Then Return Spoiled(pos, $"'{named.Value}' is not declared.")
+            End If
+
+            If functions.Contains(counter.Id) Then Return Spoiled(pos, $"Function '{counter.Name}' can only be called.")
+            If constants.Contains(counter.Id) Then Return Spoiled(pos, $"'{counter.Name}' is a constant.")
+            If Not counter.Type.IsTError AndAlso Not IR.TyModule.isNumeric(counter.Type) Then
+                Return Spoiled(pos, $"A for loop counts with a number, not {IR.TyModule.name(counter.Type)}.")
+            End If
+
+            Dim limit As IR.Expr = Coerce(Expression(node.Limit), counter.Type)
+
+            Dim interval As IR.Expr = Nothing
+            Dim negative As Boolean = False
+            If node.Interval IsNot Nothing Then
+                interval = Coerce(Expression(node.Interval), counter.Type)
+                negative = FoldNegative(interval)
+            End If
+
+            ' a negative step counts the opposite way, whichever way was written (and none means up)
+            Dim descending As Boolean = (node.Direction = Parser.ForDirection.Down) Xor negative
+
+            Dim body As FSharpList(Of IR.Stmt) = Block(node.Body)
+            Dim startOption As FSharpOption(Of IR.Expr) = Nothing
+            If start IsNot Nothing Then startOption = Opt(start)
+            Dim stepOption As FSharpOption(Of IR.Expr) = Nothing
+            If interval IsNot Nothing Then stepOption = Opt(interval)
+
+            Dim loopStmt As IR.Stmt = MakeStmt(IR.StmtKind.NewFor(counter, startOption, limit, stepOption, descending, body), pos)
+            If Not fresh Then Return loopStmt
+
+            Dim both As IR.Stmt() = {MakeStmt(IR.StmtKind.NewDeclare(counter, Nothing), pos), loopStmt}
+            Return MakeStmt(IR.StmtKind.NewBlockStmt(ListModule.OfSeq(Of IR.Stmt)(both)), pos)
+        End Function
+
+        ''' <summary>
+        ''' If a constant step is negative, flips it to positive and says so. A step of zero is an error.
+        ''' </summary>
+        Private Function FoldNegative(ByRef e As IR.Expr) As Boolean
+            If Not e.Kind.IsConst Then Return False
+
+            Dim c As IR.ConstValue = DirectCast(e.Kind, IR.ExprKind.Const).Item
+            Dim flipped As IR.ConstValue
+            If c.IsCInt Then
+                Dim n As BigInteger = DirectCast(c, IR.ConstValue.CInt).Item
+                If n.IsZero Then
+                    Report(e.Pos, "A step of zero never finishes.")
+                    Return False
+                End If
+                If n.Sign > 0 Then Return False
+                Dim positive As BigInteger = BigInteger.Negate(n)
+                If e.Type.IsTInt AndAlso Not Fits(positive, e.Type) Then
+                    Report(e.Pos, "This step is out of range once its sign is dropped.")
+                    Return False
+                End If
+                flipped = IR.ConstValue.NewCInt(positive)
+            ElseIf c.IsCFloat Then
+                Dim f As Double = DirectCast(c, IR.ConstValue.CFloat).Item
+                If f = 0.0R Then
+                    Report(e.Pos, "A step of zero never finishes.")
+                    Return False
+                End If
+                If f > 0.0R Then Return False
+                flipped = IR.ConstValue.NewCFloat(-f)
+            ElseIf c.IsCDecimal Then
+                Dim d As Decimal = DirectCast(c, IR.ConstValue.CDecimal).Item
+                If d = Decimal.Zero Then
+                    Report(e.Pos, "A step of zero never finishes.")
+                    Return False
+                End If
+                If d > Decimal.Zero Then Return False
+                flipped = IR.ConstValue.NewCDecimal(Decimal.Negate(d))
+            Else
+                Return False
+            End If
+
+            e = Make(IR.ExprKind.NewConst(flipped), e.Type, e.Pos)
+            Return True
+        End Function
+
+        ''' <summary>
+        ''' for each x [: T] in c: ... next;
+        ''' </summary>
+        Private Function Visiting(node As Parser.ForEachBranch) As IR.Stmt
+            Dim pos As IR.Pos = PositionOf(node.Identifier)
+            Dim source As IR.Expr = Expression(node.Source)
+            If node.HasSecond Then
+                Return Spoiled(pos, "'for each ... of ...' needs a map type, which the representation does not have yet.")
+            End If
+
+            Dim element As IR.Ty = IR.Ty.TError
+            If source.Type.IsTCollection Then
+                element = DirectCast(source.Type, IR.Ty.TCollection).Item
+            ElseIf source.Type.IsTString Then
+                element = IR.Ty.TChar
+            ElseIf Not source.Type.IsTError Then
+                Report(source.Pos, $"{IR.TyModule.name(source.Type)} cannot be looped over.")
+            End If
+
+            Dim itemType As IR.Ty = element
+            If node.TypeName IsNot Nothing Then
+                Dim declared As IR.Ty = TypeNamed(node.TypeName.Value)
+                If declared Is Nothing Then
+                    Report(PositionOf(node.TypeName), $"Unknown type '{node.TypeName.Value}'.")
+                    declared = IR.Ty.TError
+                ElseIf Not element.IsTError AndAlso Not element.Equals(declared) AndAlso Not Widens(element, declared) Then
+                    Report(PositionOf(node.TypeName),
+                           $"Cannot implicitly convert {IR.TyModule.name(element)} to {IR.TyModule.name(declared)}.")
+                End If
+                itemType = declared
+            End If
+
+            PushScope()
+            Dim item As IR.Symbol = NewSymbol(node.Identifier.Value, itemType)
+            scopes(scopes.Count - 1)(node.Identifier.Value) = item
+            Dim body As FSharpList(Of IR.Stmt) = Block(node.Body)
+            PopScope()
+
+            Return MakeStmt(IR.StmtKind.NewForEach(item, source, body), pos)
+        End Function
+
+        ''' <summary>
+        ''' repeat from a to b: ... next; is a for loop over a counter nobody can name.
+        ''' </summary>
+        Private Function Repeating(node As Parser.RepeatBranch) As IR.Stmt
+            Dim pos As IR.Pos = PositionOf(node.Start)
+            Dim first As IR.Expr = Expression(node.Start)
+            Dim last As IR.Expr = Expression(node.Finish)
+
+            Dim kind As IR.Ty = IR.Ty.TError
+            If Not (first.Type.IsTError OrElse last.Type.IsTError) Then
+                Dim common As IR.Ty = CommonType(first, last)
+                If common Is Nothing OrElse Not common.IsTInt Then
+                    Report(pos, "'repeat' counts between two integers.")
+                Else
+                    kind = common
+                    first = Coerce(first, common)
+                    last = Coerce(last, common)
+                End If
+            End If
+
+            Dim body As FSharpList(Of IR.Stmt) = Block(node.Body)
+            If kind.IsTError Then Return MakeStmt(IR.StmtKind.ErrorStmt, pos)
+
+            Dim counter As IR.Symbol = NewSymbol("<repeat>", kind) ' not in any scope, so the body cannot touch it
+            Dim loopStmt As IR.Stmt = MakeStmt(IR.StmtKind.NewFor(counter, Opt(first), last, Nothing, False, body), pos)
+            Dim both As IR.Stmt() = {MakeStmt(IR.StmtKind.NewDeclare(counter, Nothing), pos), loopStmt}
+            Return MakeStmt(IR.StmtKind.NewBlockStmt(ListModule.OfSeq(Of IR.Stmt)(both)), pos)
+        End Function
+
+        ''' <summary>
+        ''' try: ... catch|on x [as c]: ... finally: ... breathe;
+        ''' </summary>
+        Private Function Trying(node As Parser.TryStatementBranch) As IR.Stmt
+            Dim pos As IR.Pos = PositionOf(node)
+            Dim body As FSharpList(Of IR.Stmt) = Block(node.Body)
+
+            Dim handlers As New List(Of IR.CatchClause)
+            For Each c As Parser.CatchBranch In node.Catches
+                Dim kind As IR.ErrorKind = ErrorKindOf(c.Target)
+
+                PushScope()
+                Dim context As New List(Of IR.Symbol)
+                If Not c.DropsContext Then ' 'on' drops these; 'catch' keeps them
+                    For Each name As String In {"message", "trace"}
+                        Dim sym As IR.Symbol = NewSymbol(name, IR.Ty.TString)
+                        scopes(scopes.Count - 1)(name) = sym
+                        constants.Add(sym.Id)
+                        context.Add(sym)
+                    Next
+                End If
+
+                Dim filter As FSharpOption(Of IR.Expr) = Nothing
+                If c.Filter IsNot Nothing Then filter = Opt(Condition(c.Filter))
+
+                catchDepth += 1
+                Dim handler As FSharpList(Of IR.Stmt) = Block(c.Body)
+                catchDepth -= 1
+                PopScope()
+
+                If kind IsNot Nothing Then
+                    handlers.Add(New IR.CatchClause(kind, ListModule.OfSeq(Of IR.Symbol)(context), filter, handler))
+                End If
+            Next
+
+            Dim cleanup As FSharpOption(Of FSharpList(Of IR.Stmt)) = Nothing
+            If node.Cleanup IsNot Nothing Then cleanup = Opt(Block(node.Cleanup))
+
+            Return MakeStmt(IR.StmtKind.NewTry(body, ListModule.OfSeq(Of IR.CatchClause)(handlers), cleanup), pos)
+        End Function
+
+        ''' <summary>
+        ''' A possibly dotted name, or Nothing if the node is anything else.
+        ''' </summary>
+        Private Shared Function DottedName(node As INode) As String
+            Dim id As IdentifierLeaf = TryCast(node, IdentifierLeaf)
+            If id IsNot Nothing Then Return id.Value
+
+            Dim branch As Parser.IBranch = TryCast(node, Parser.IBranch)
+            If branch IsNot Nothing AndAlso branch.Type = OperatorTokenType.MemberAccess Then
+                Dim b As Parser.BinaryBranch = DirectCast(node, Parser.BinaryBranch)
+                Dim left As String = DottedName(b.Left)
+                Dim right As String = DottedName(b.Right)
+                If left IsNot Nothing AndAlso right IsNot Nothing Then Return left & "." & right
+            End If
+            Return Nothing
+        End Function
+
+        ''' <summary>
+        ''' What a catch or whenever names: an exception type or a runtime error number. Nothing
+        ''' (after a report) if it is neither.
+        ''' </summary>
+        Private Function ErrorKindOf(node As INode) As IR.ErrorKind
+            Dim name As String = DottedName(node)
+            If name IsNot Nothing Then Return IR.ErrorKind.NewExceptionNamed(name)
+
+            Dim e As IR.Expr = Expression(node)
+            If e.Type.IsTError Then Return Nothing
+
+            Dim n As BigInteger = Nothing
+            If TryIntegerConstant(e, n) AndAlso n.Sign >= 0 AndAlso n <= New BigInteger(Integer.MaxValue) Then
+                Return IR.ErrorKind.NewRuntimeErrorNumber(CType(n, Integer))
+            End If
+            Report(e.Pos, "An exception type or a runtime error number was expected.")
+            Return Nothing
+        End Function
+
+        ''' <summary>
+        ''' hire x : T = a: ... release;
+        ''' </summary>
+        Private Function Hiring(node As Parser.HireBranch) As IR.Stmt
+            Dim pos As IR.Pos = PositionOf(node.Identifier)
+            Dim init As IR.Expr = Expression(node.Initialiser) ' before the name enters scope
+
+            ' only the host can make disposable objects, and the language has no declarations of them,
+            ' so any name that is not a built-in type is taken as one
+            Dim type As IR.Ty = TypeNamed(node.TypeName.Value)
+            If type Is Nothing Then
+                type = IR.Ty.NewTNamed(node.TypeName.Value)
+            Else
+                Report(PositionOf(node.TypeName), $"'hire' needs a disposable object, not {IR.TyModule.name(type)}.")
+                type = IR.Ty.TError
+            End If
+            init = Coerce(init, type)
+
+            PushScope()
+            Dim sym As IR.Symbol = NewSymbol(node.Identifier.Value, type)
+            scopes(scopes.Count - 1)(node.Identifier.Value) = sym
+            constants.Add(sym.Id) ' like a using variable, it cannot be pointed elsewhere
+            Dim body As FSharpList(Of IR.Stmt) = Block(node.Body)
+            PopScope()
+
+            Return MakeStmt(IR.StmtKind.NewHire(sym, init, body), pos)
+        End Function
+
+        ''' <summary>
+        ''' open "path" for reading|writing: ... close;
+        ''' </summary>
+        Private Function Opening(node As Parser.OpenBranch) As IR.Stmt
+            Dim pos As IR.Pos = PositionOf(node.Path)
+            Dim path As IR.Expr = Coerce(Expression(node.Path), IR.Ty.TString)
+            Dim mode As IR.StreamMode = If(node.Mode = Parser.StreamMode.Reading, IR.StreamMode.Reading, IR.StreamMode.Writing)
+            Return MakeStmt(IR.StmtKind.NewOpen(path, mode, Block(node.Body)), pos)
+        End Function
+
+        ''' <summary>
+        ''' lock in x: ... relax;
+        ''' </summary>
+        Private Function Locking(node As Parser.LockBranch) As IR.Stmt
+            Dim pos As IR.Pos = PositionOf(node.Target)
+            Dim target As IR.Expr = Expression(node.Target)
+            If Not target.Type.IsTError AndAlso Not (target.Type.IsTNamed OrElse target.Type.IsTCollection) Then
+                Report(target.Pos, $"Cannot lock on {IR.TyModule.name(target.Type)}; it has to be an object.")
+                target = Broken(target.Pos)
+            End If
+
+            lockChain.Add(nextLock) ' for 'goto', which may not leave a lock
+            nextLock += 1
+            Dim body As FSharpList(Of IR.Stmt) = Block(node.Body)
+            lockChain.RemoveAt(lockChain.Count - 1)
+
+            Return MakeStmt(IR.StmtKind.NewLock(target, body), pos)
+        End Function
+
+        ''' <summary>
+        ''' throw [x] [message] [with values];
+        ''' </summary>
+        Private Function Throwing(node As Parser.ThrowBranch) As IR.Stmt
+            Dim pos As IR.Pos = PositionOf(node)
+            Dim target As IR.ThrowTarget
+
+            If node.Target Is Nothing Then
+                If node.Message IsNot Nothing Then Return Spoiled(pos, "A message needs an exception to go with.")
+                If catchDepth = 0 Then Return Spoiled(pos, "There is no exception to throw again outside of a catch.")
+                target = IR.ThrowTarget.Rethrow
+            Else
+                Dim typed As Parser.IBranch = TryCast(node.Target, Parser.IBranch)
+                If typed IsNot Nothing AndAlso typed.Type = OperatorTokenType.TypeOfOperator Then
+                    ' 'throw some X': a new exception of type X
+                    Dim name As String = DottedName(DirectCast(node.Target, Parser.UnaryBranch).Left)
+                    If name Is Nothing Then Return Spoiled(pos, "'some' needs the name of an exception type.")
+                    target = IR.ThrowTarget.NewRaise(IR.ErrorKind.NewExceptionNamed(name))
+                Else
+                    Dim e As IR.Expr = Expression(node.Target)
+                    If e.Type.IsTError Then Return MakeStmt(IR.StmtKind.ErrorStmt, pos)
+
+                    Dim n As BigInteger = Nothing
+                    If TryIntegerConstant(e, n) Then
+                        If n.Sign < 0 OrElse n > New BigInteger(Integer.MaxValue) Then
+                            Return Spoiled(e.Pos, "This is not a runtime error number.")
+                        End If
+                        target = IR.ThrowTarget.NewRaise(IR.ErrorKind.NewRuntimeErrorNumber(CType(n, Integer)))
+                    ElseIf e.Type.IsTNamed Then
+                        target = IR.ThrowTarget.NewRaiseValue(e)
+                    Else
+                        Return Spoiled(e.Pos, "'throw' needs an exception object, 'some' and an exception type, or a runtime error number.")
+                    End If
+                End If
+            End If
+
+            Dim message As FSharpOption(Of IR.Expr) = Nothing
+            If node.Message IsNot Nothing Then message = Opt(Coerce(Expression(node.Message), IR.Ty.TString))
+
+            Dim values As FSharpOption(Of IR.Expr) = Nothing
+            If node.Values IsNot Nothing Then
+                Dim v As IR.Expr = Expression(node.Values)
+                If Not v.Type.IsTError AndAlso Not v.Type.IsTCollection Then
+                    Report(v.Pos, "'with' needs a collection.")
+                Else
+                    values = Opt(v)
+                End If
+            End If
+
+            Return MakeStmt(IR.StmtKind.NewThrow(target, message, values), pos)
+        End Function
+
+        ''' <summary>
+        ''' whenever x bubble|exit|resume;
+        ''' </summary>
+        Private Function Whenever(node As Parser.WheneverBranch) As IR.Stmt
+            Dim pos As IR.Pos = PositionOf(node.Target)
+            Dim kind As IR.ErrorKind = ErrorKindOf(node.Target)
+            If kind Is Nothing Then Return MakeStmt(IR.StmtKind.ErrorStmt, pos)
+
+            Dim action As IR.WheneverAction
+            Select Case node.Action
+                Case Parser.WheneverAction.Bubble : action = IR.WheneverAction.Bubble
+                Case Parser.WheneverAction.ExitMethod : action = IR.WheneverAction.ExitMethod
+                Case Else : action = IR.WheneverAction.ResumeNext
+            End Select
+            Return MakeStmt(IR.StmtKind.NewWhenever(kind, action), pos)
+        End Function
+
+        ''' <summary>
+        ''' name here;
+        ''' </summary>
+        Private Function Labelling(node As Parser.LabelBranch) As IR.Stmt
+            Dim name As String = node.Identifier.Value
+            Dim pos As IR.Pos = PositionOf(node.Identifier)
+            If labels.ContainsKey(name) Then Return Spoiled(pos, $"The label '{name}' is already defined.")
+
+            labels(name) = lockChain.ToArray()
+            Return MakeStmt(IR.StmtKind.NewLabel(name), pos)
+        End Function
+
+        ''' <summary>
+        ''' goto name; / goto case x; / goto otherwise;
+        ''' </summary>
+        Private Function Jumping(node As Parser.GotoBranch) As IR.Stmt
+            Dim pos As IR.Pos = PositionOf(node)
+
+            Select Case node.Kind
+                Case Parser.GotoKind.Label
+                    Dim name As String = DirectCast(node.Target, IdentifierLeaf).Value
+                    jumps.Add(New PendingJump(name, pos, lockChain.ToArray())) ' the label may come later
+                    Return MakeStmt(IR.StmtKind.NewGoto(IR.GotoTarget.NewToLabel(name)), pos)
+
+                Case Parser.GotoKind.[Case]
+                    If switches.Count = 0 Then Return Spoiled(pos, "'goto case' can only be used inside a switch.")
+                    Dim value As IR.Expr = Coerce(Expression(node.Target), switches(switches.Count - 1))
+                    Return MakeStmt(IR.StmtKind.NewGoto(IR.GotoTarget.NewToCase(value)), pos)
+
+                Case Else
+                    If switches.Count = 0 Then Return Spoiled(pos, "'goto otherwise' can only be used inside a switch.")
+                    Return MakeStmt(IR.StmtKind.NewGoto(IR.GotoTarget.ToOtherwise), pos)
+            End Select
+        End Function
+
+        ''' <summary>
+        ''' Once the whole program has been walked, every goto can be matched against its label.
+        ''' </summary>
+        Private Sub CheckJumps()
+            For Each j As PendingJump In jumps
+                Dim chain As Integer() = Nothing
+                If Not labels.TryGetValue(j.Name, chain) Then
+                    Report(j.Pos, $"There is no label '{j.Name}'.")
+                ElseIf Not StartsWith(chain, j.Chain) Then
+                    Report(j.Pos, "A goto cannot jump out of a 'lock in'.")
+                End If
+            Next
+        End Sub
+
+        ''' <summary>
+        ''' Whether the locks around a goto are all still around its label.
+        ''' </summary>
+        Private Shared Function StartsWith(whole As Integer(), prefix As Integer()) As Boolean
+            If prefix.Length > whole.Length Then Return False
+            For i As Integer = 0 To prefix.Length - 1
+                If whole(i) <> prefix(i) Then Return False
+            Next
+            Return True
         End Function
 #End Region
 #Region "Expressions"
