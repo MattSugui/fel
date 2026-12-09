@@ -543,36 +543,45 @@ Partial Public Module Interpreter
         End Function
 
         ''' <summary>
-        ''' for each x [: T] in c: ... next;
+        ''' The type a for each variable ends up with: the one it was declared as, which the elements
+        ''' have to convert to, or else the type of the elements.
+        ''' </summary>
+        Private Function LoopType(typeName As IdentifierLeaf, element As IR.Ty) As IR.Ty
+            If typeName Is Nothing Then Return element
+
+            Dim declared As IR.Ty = TypeNamed(typeName.Value)
+            If declared Is Nothing Then
+                Report(PositionOf(typeName), $"Unknown type '{typeName.Value}'.")
+                Return IR.Ty.TError
+            End If
+            If Not element.IsTError AndAlso Not element.Equals(declared) AndAlso Not Widens(element, declared) Then
+                Report(PositionOf(typeName),
+                       $"Cannot implicitly convert {IR.TyModule.name(element)} to {IR.TyModule.name(declared)}.")
+            End If
+            Return declared
+        End Function
+
+        ''' <summary>
+        ''' for each x [: T] in c: ... next; / for each k [: T] of v [: T] in m: ... next;
         ''' </summary>
         Private Function Visiting(node As Parser.ForEachBranch) As IR.Stmt
             Dim pos As IR.Pos = PositionOf(node.Identifier)
             Dim source As IR.Expr = Expression(node.Source)
-            If node.HasSecond Then
-                Return Spoiled(pos, "'for each ... of ...' needs a map type, which the representation does not have yet.")
-            End If
+            If node.HasSecond Then Return VisitingEntries(node, source, pos)
 
             Dim element As IR.Ty = IR.Ty.TError
             If source.Type.IsTCollection Then
                 element = DirectCast(source.Type, IR.Ty.TCollection).Item
             ElseIf source.Type.IsTString Then
                 element = IR.Ty.TChar
+            ElseIf source.Type.IsTMap Then ' a map yields its entries
+                Dim map As IR.Ty.TMap = DirectCast(source.Type, IR.Ty.TMap)
+                element = IR.Ty.NewTPair(map.key, map.value)
             ElseIf Not source.Type.IsTError Then
                 Report(source.Pos, $"{IR.TyModule.name(source.Type)} cannot be looped over.")
             End If
 
-            Dim itemType As IR.Ty = element
-            If node.TypeName IsNot Nothing Then
-                Dim declared As IR.Ty = TypeNamed(node.TypeName.Value)
-                If declared Is Nothing Then
-                    Report(PositionOf(node.TypeName), $"Unknown type '{node.TypeName.Value}'.")
-                    declared = IR.Ty.TError
-                ElseIf Not element.IsTError AndAlso Not element.Equals(declared) AndAlso Not Widens(element, declared) Then
-                    Report(PositionOf(node.TypeName),
-                           $"Cannot implicitly convert {IR.TyModule.name(element)} to {IR.TyModule.name(declared)}.")
-                End If
-                itemType = declared
-            End If
+            Dim itemType As IR.Ty = LoopType(node.TypeName, element)
 
             PushScope()
             Dim item As IR.Symbol = NewSymbol(node.Identifier.Value, itemType)
@@ -581,6 +590,39 @@ Partial Public Module Interpreter
             PopScope()
 
             Return MakeStmt(IR.StmtKind.NewForEach(item, source, body), pos)
+        End Function
+
+        ''' <summary>
+        ''' The 'of' form: the name before 'of' is the key and the one after it the value.
+        ''' </summary>
+        Private Function VisitingEntries(node As Parser.ForEachBranch, source As IR.Expr, pos As IR.Pos) As IR.Stmt
+            Dim keyType As IR.Ty = IR.Ty.TError
+            Dim valueType As IR.Ty = IR.Ty.TError
+            If source.Type.IsTMap Then
+                Dim map As IR.Ty.TMap = DirectCast(source.Type, IR.Ty.TMap)
+                keyType = map.key
+                valueType = map.value
+            ElseIf Not source.Type.IsTError Then
+                Report(source.Pos, $"'for each ... of ...' needs a map, not {IR.TyModule.name(source.Type)}.")
+            End If
+
+            Dim keyDeclared As IR.Ty = LoopType(node.TypeName, keyType)
+            Dim valueDeclared As IR.Ty = LoopType(node.SecondTypeName, valueType)
+
+            If String.Equals(node.Identifier.Value, node.SecondIdentifier.Value, StringComparison.OrdinalIgnoreCase) Then
+                Report(PositionOf(node.SecondIdentifier), $"'{node.SecondIdentifier.Value}' names both the key and the value.")
+            End If
+
+            PushScope()
+            Dim key As IR.Symbol = NewSymbol(node.Identifier.Value, keyDeclared)
+            scopes(scopes.Count - 1)(node.Identifier.Value) = key
+            Dim value As IR.Symbol = NewSymbol(node.SecondIdentifier.Value, valueDeclared)
+            scopes(scopes.Count - 1)(node.SecondIdentifier.Value) = value
+            Dim body As FSharpList(Of IR.Stmt) = Block(node.Body) ' walked either way, to report what is in it
+            PopScope()
+
+            If Not source.Type.IsTMap Then Return MakeStmt(IR.StmtKind.ErrorStmt, pos)
+            Return MakeStmt(IR.StmtKind.NewForEachEntry(key, value, source, body), pos)
         End Function
 
         ''' <summary>
@@ -1029,6 +1071,8 @@ Partial Public Module Interpreter
                 Case OperatorTokenType.Collection, OperatorTokenType.Array
                     ' the representation does not tell [..] and {..} apart
                     Return Gather(DirectCast(node, Parser.Inflorescence), pos)
+                Case OperatorTokenType.Mapping
+                    Return Pairing(DirectCast(node, Parser.Inflorescence), pos)
 
                 Case Else
                     Return Fail(pos, $"Operator {branch.Type.ToString()} has no counterpart in the representation yet.")
@@ -1372,13 +1416,75 @@ Partial Public Module Interpreter
             Dim subject As IR.Expr = Expression(node.Left)
             Dim tag As IR.Expr = Expression(node.Arguments(0))
             If subject.Type.IsTError OrElse tag.Type.IsTError Then Return Broken(pos)
-            If Not subject.Type.IsTCollection Then Return Fail(pos, "'#[ ]#' needs a collection.")
+
+            If subject.Type.IsTMap Then ' the tag is a key, and the result is what is stored under it
+                Dim map As IR.Ty.TMap = DirectCast(subject.Type, IR.Ty.TMap)
+                Dim key As IR.Expr = Coerce(tag, map.key)
+                If key.Type.IsTError Then Return Broken(pos)
+                Return Make(IR.ExprKind.NewTaggedIndex(subject, key), map.value, pos)
+            End If
+
+            If Not subject.Type.IsTCollection Then Return Fail(pos, "'#[ ]#' needs a map or a collection.")
 
             Dim element As IR.Ty = DirectCast(subject.Type, IR.Ty.TCollection).Item
             Return Make(IR.ExprKind.NewTaggedIndex(subject, tag), element, pos)
         End Function
 
+        ''' <summary>
+        ''' #[a, b]# on its own is a pair.
+        ''' </summary>
+        Private Function Pairing(node As Parser.Inflorescence, pos As IR.Pos) As IR.Expr
+            Dim parts As List(Of IR.Expr) = Expressions(node.Items)
+            If parts.Any(Function(p) p.Type.IsTError) Then Return Broken(pos)
+            Return Make(IR.ExprKind.NewPair(parts(0), parts(1)), IR.Ty.NewTPair(parts(0).Type, parts(1).Type), pos)
+        End Function
+
+        ''' <summary>
+        ''' The type every item can be widened to, or Nothing if there is none.
+        ''' </summary>
+        Private Function WidestType(items As List(Of IR.Expr)) As IR.Ty
+            Dim widest As IR.Expr = items(0)
+            For Each item As IR.Expr In items.Skip(1)
+                Dim common As IR.Ty = CommonType(widest, item)
+                If common Is Nothing Then Return Nothing
+                If Not common.Equals(widest.Type) Then widest = Coerce(widest, common)
+            Next
+            Return widest.Type
+        End Function
+
+        ''' <summary>
+        ''' [#[k, v]#, ...]: a list of pairs is a map.
+        ''' </summary>
+        Private Function Mapped(node As Parser.Inflorescence, pos As IR.Pos) As IR.Expr
+            Dim keys As New List(Of IR.Expr)
+            Dim values As New List(Of IR.Expr)
+            For Each item As INode In node.Items
+                Dim parts As List(Of IR.Expr) = Expressions(DirectCast(item, Parser.Inflorescence).Items)
+                keys.Add(parts(0))
+                values.Add(parts(1))
+            Next
+            If keys.Concat(values).Any(Function(e) e.Type.IsTError) Then Return Broken(pos)
+
+            Dim keyType As IR.Ty = WidestType(keys)
+            If keyType Is Nothing Then Return Fail(keys(0).Pos, "Map keys must share a type.")
+            If Not Comparable(keyType) Then Return Fail(keys(0).Pos, $"{IR.TyModule.name(keyType)} cannot be a map key.")
+            Dim valueType As IR.Ty = WidestType(values)
+            If valueType Is Nothing Then Return Fail(values(0).Pos, "Map values must share a type.")
+
+            Dim entries As New List(Of Tuple(Of IR.Expr, IR.Expr))
+            For i As Integer = 0 To keys.Count - 1
+                entries.Add(Tuple.Create(Coerce(keys(i), keyType), Coerce(values(i), valueType)))
+            Next
+            Return Make(IR.ExprKind.NewMapLiteral(ListModule.OfSeq(Of Tuple(Of IR.Expr, IR.Expr))(entries)),
+                        IR.Ty.NewTMap(keyType, valueType), pos)
+        End Function
+
         Private Function Gather(node As Parser.Inflorescence, pos As IR.Pos) As IR.Expr
+            If node.Items.Any(Function(i) TypeOf i Is Parser.MappingBranch) Then
+                If node.Items.All(Function(i) TypeOf i Is Parser.MappingBranch) Then Return Mapped(node, pos)
+                Return Fail(pos, "A collection holds either pairs (making a map) or other values, not both.")
+            End If
+
             Dim items As List(Of IR.Expr) = Expressions(node.Items)
             If items.Any(Function(i) i.Type.IsTError) Then Return Broken(pos)
             If items.Count = 0 Then Return Fail(pos, "The element type of an empty collection is unknown.")
