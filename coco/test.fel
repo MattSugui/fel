@@ -3,6 +3,6 @@ def template : string = "{0} bottle{1} of beer on the wall, {0} bottle{1} of bee
 
 for bottles down to 0:
     if bottles > 1 then print (template %% [bottles, bottles > 1? "s" : nothing, bottles - 1, bottles - 1 > 1? "s" : nothing]);
-    elif print "1 bottle of beer on the wall, 1 bottle of beer. Take one down and pass it around, no more bottles of beer on the wall.";
+    elseif print "1 bottle of beer on the wall, 1 bottle of beer. Take one down and pass it around, no more bottles of beer on the wall.";
     else print "No more bottles of beer on the wall, no more bottles of beer. Go to the store to buy some more, 99 bottles of beer on the wall.";
 next;
