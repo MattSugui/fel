@@ -30,6 +30,11 @@ type Ty =
     | TUnit
     | TTuple of Ty list
     | TCollection of Ty
+    /// One key and one value, as written `#[key, value]#`.
+    | TPair of key: Ty * value: Ty
+    /// A map: values found by key. A list of pairs is one, so iterating a map yields TPair.
+    /// Keys are compared with `==`, so they are numbers, booleans, kleeneans, chars or strings.
+    | TMap of key: Ty * value: Ty
     /// A type that only the host knows, such as a stream or an exception, identified by its name.
     /// The representation cannot look inside it; it can only be created by host functions,
     /// compared and passed around, which is all `hire`, `lock in` and `throw` need.
@@ -69,6 +74,8 @@ module Ty =
             | TUnit -> "unit"
             | TTuple ts -> "(" + String.Join(", ", ts |> List.map go) + ")"
             | TCollection e -> "[" + go e + "]"
+            | TPair (k, v) -> "#[" + go k + ", " + go v + "]#"
+            | TMap (k, v) -> "[" + go k + " => " + go v + "]"
             | TNamed n -> n
             | TError -> "<error>"
         go t
@@ -155,9 +162,16 @@ and ExprKind =
     | Assign of target: Expr * op: BinaryOp option * value: Expr
     | Invoke of callee: Expr * args: Expr list
     | Index of target: Expr * args: Expr list
+    /// On a map, the tag is a key (already converted to the map's key type) and this reads the
+    /// value stored under it; as an lvalue it stores one. The result is the map's value type.
     | TaggedIndex of target: Expr * tag: Expr
     | Tuple of Expr list
     | Collection of Expr list
+    /// `#[key, value]#` on its own.
+    | Pair of key: Expr * value: Expr
+    /// A list of pairs: keys and values already share one type each across the entries.
+    /// Later entries replace earlier ones with an equal key.
+    | MapLiteral of entries: (Expr * Expr) list
     /// Left behind where lowering failed, so the rest of the tree is still usable.
     | ErrorExpr
  
@@ -213,6 +227,9 @@ and StmtKind =
     /// Runs the body once for every element of the collection (or character of the string),
     /// with `item` holding it. Elements convert implicitly to the type of `item`.
     | ForEach of item: Symbol * source: Expr * body: Block
+    /// Runs the body once for every entry of a map, with `key` and `value` holding its parts.
+    /// Both convert implicitly to the types of their symbols. The map is not changed meanwhile.
+    | ForEachEntry of key: Symbol * value: Symbol * source: Expr * body: Block
     /// Runs the body; if it throws something a catch clause names (the first that does, and whose
     /// filter, if any, is true), runs that clause; the cleanup block runs last whatever happened.
     | Try of body: Block * catches: CatchClause list * cleanup: Block option
@@ -372,6 +389,13 @@ module Printer =
         | TaggedIndex (t, tag) -> head "TaggedIndex"; kids [ t; tag ]
         | Tuple items -> head "Tuple"; kids items
         | Collection items -> head "Collection"; kids items
+        | Pair (k, v) -> head "Pair"; kids [ k; v ]
+        | MapLiteral entries ->
+            head "MapLiteral"
+            for (k, v) in entries do
+                line sb (depth + 1) "entry"
+                pExpr sb (depth + 2) k
+                pExpr sb (depth + 2) v
         | ErrorExpr -> head "ERROR"
  
     and private pBlock sb depth label (b: Block) =
@@ -421,6 +445,10 @@ module Printer =
             pBlock sb (depth + 1) "body" body
         | ForEach (item, source, body) ->
             line sb depth (sprintf "ForEach %s#%d : %s" item.Name item.Id (Ty.name item.Type))
+            pExpr sb (depth + 1) source
+            pBlock sb (depth + 1) "body" body
+        | ForEachEntry (key, value, source, body) ->
+            line sb depth (sprintf "ForEachEntry %s#%d : %s => %s#%d : %s" key.Name key.Id (Ty.name key.Type) value.Name value.Id (Ty.name value.Type))
             pExpr sb (depth + 1) source
             pBlock sb (depth + 1) "body" body
         | Try (body, catches, cleanup) ->
